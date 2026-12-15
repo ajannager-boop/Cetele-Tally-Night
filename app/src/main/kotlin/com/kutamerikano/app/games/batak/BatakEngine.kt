@@ -1,0 +1,139 @@
+package com.kutamerikano.app.games.batak
+
+/** Batak el puanlama motoru. Profil seçimi masa kuralına göre kurulumda yapılır. */
+object BatakEngine {
+
+  /** Profil A: tutarsa kozcu aldığı el kadar (+el), batarsa −ihale (el birimi); diğerleri +el. */
+  const val PROFILE_EL_KADAR = "el_kadar"
+
+  /** Profil B (10 katı): tutarsa 10×ihale + fazla el, batarsa −10×ihale; diğerleri el×10. */
+  const val PROFILE_10X = "x10"
+
+  const val MODE_AUCTION = "ihale" // İhaleli tekli (4 kişi)
+  const val MODE_TEAMS = "esli" // Eşli (4 kişi, 2v2)
+  const val MODE_KOZ_MACA = "koz_maca" // Koz Maça (3 kişi)
+  const val MODE_GOMMELI = "gommeli" // Gömmeli (3 kişi, 16 el)
+
+  // Yandan batma modları
+  const val ZERO_OFF = "off"
+  const val ZERO_FIXED = "fixed" // sabit: −10 × ölçek
+  const val ZERO_BID = "bid" // ihale/söz kadar: −ihale × ölçek
+
+  fun expectedHandTotal(mode: String): Int = if (mode == MODE_GOMMELI) 16 else 13
+
+  fun handTotalIsValid(mode: String, elByPlayerId: Map<Long, Int>): Boolean =
+    elByPlayerId.values.sum() == expectedHandTotal(mode)
+
+  /** İhale aralığı (puan): ihale 40-130, gömmeli 50-160, eşli 80-130. */
+  fun bidOptions(mode: String): List<Int> =
+    when (mode) {
+      MODE_GOMMELI -> (50..160 step 10).toList()
+      MODE_TEAMS -> (80..130 step 10).toList()
+      else -> (40..130 step 10).toList()
+    }
+
+  private fun zeroPenaltyPoints(zeroMode: String, scale: Int, bidEl: Int, el: Int, mode: String): Int {
+    if (zeroMode == ZERO_OFF) return 0
+    // Gömmeli'de "2 el alamayan" yandan batar; diğer modlarda hiç el alamayan.
+    val needed = if (mode == MODE_GOMMELI) 2 else 1
+    if (el >= needed) return 0
+    return if (zeroMode == ZERO_BID) -bidEl * scale else -10 * scale
+  }
+
+  /**
+   * El puanlarını hesaplar.
+   * @param bidPoints ihale değeri (10'ar puanlık dilimler); ihale el karşılığı = bid/10.
+   * @param zeroMode yandan batma modu ([ZERO_OFF]/[ZERO_FIXED]/[ZERO_BID]);
+   *   eski çağıranlar için [zeroPenaltyEnabled]=false her durumda kapalıdır.
+   */
+  fun scoreHand(
+    mode: String,
+    profile: String,
+    bidderId: Long?,
+    bidPoints: Int,
+    elByPlayerId: Map<Long, Int>,
+    zeroPenaltyEnabled: Boolean,
+    zeroMode: String = ZERO_FIXED,
+  ): Map<Long, Int> {
+    val scale = if (profile == PROFILE_10X) 10 else 1
+    val effectiveZeroMode = if (!zeroPenaltyEnabled) ZERO_OFF else zeroMode
+    if (mode == MODE_KOZ_MACA || bidderId == null || bidderId !in elByPlayerId) {
+      // İhalesiz (sözsüz) Koz Maça: herkes aldığı el kadar yazar (10'luk birim)
+      return elByPlayerId.mapValues { (_, el) -> el * 10 }
+    }
+    val bidEl = bidPoints / 10
+    val bidderEl = elByPlayerId.getValue(bidderId)
+    val made = bidderEl >= bidEl
+    return elByPlayerId.mapValues { (playerId, el) ->
+      val base =
+        when {
+          playerId == bidderId && made ->
+            if (profile == PROFILE_10X) bidEl * 10 + (bidderEl - bidEl) else bidderEl
+          playerId == bidderId -> -bidEl * scale
+          else -> el * scale
+        }
+      val zeroPenalty =
+        if (playerId != bidderId) zeroPenaltyPoints(effectiveZeroMode, scale, bidEl, el, mode) else 0
+      base + zeroPenalty
+    }
+  }
+
+  /**
+   * Eşli Batak: ihaleyi bir takım alır; takımın elleri toplanır ve söz takım eline göre
+   * tutturulur. Takım tutturursa iki oyuncu da takım skorunu yazar; tutturmazsa −ihale.
+   * Rakip takım oyuncuları kendi elleri kadar yazar.
+   */
+  fun scoreTeamsHand(
+    profile: String,
+    bidderId: Long,
+    bidPoints: Int,
+    elByPlayerId: Map<Long, Int>,
+    playerIdsSeatOrder: List<Long>,
+    zeroPenaltyEnabled: Boolean,
+    zeroMode: String = ZERO_FIXED,
+  ): Map<Long, Int> {
+    val scale = if (profile == PROFILE_10X) 10 else 1
+    val effectiveZeroMode = if (!zeroPenaltyEnabled) ZERO_OFF else zeroMode
+    val bidderSeat = playerIdsSeatOrder.indexOf(bidderId)
+    val partnerId = if (bidderSeat >= 0) playerIdsSeatOrder[(bidderSeat + 2) % 4] else null
+    val bidderTeamIds = setOfNotNull(bidderId, partnerId)
+    val bidEl = bidPoints / 10
+    val teamEl = bidderTeamIds.sumOf { elByPlayerId[it] ?: 0 }
+    val made = teamEl >= bidEl
+    val teamScore =
+      if (made) {
+        if (profile == PROFILE_10X) bidEl * 10 + (teamEl - bidEl) else teamEl
+      } else {
+        -bidEl * scale
+      }
+    // Yandan batma takım bazlıdır: rakip takımın toplamı 0 else ceza yok (bireysel 0 el cezalanmaz).
+    val opponentTeamEl =
+      playerIdsSeatOrder.filter { it !in bidderTeamIds }.sumOf { elByPlayerId[it] ?: 0 }
+    return elByPlayerId.mapValues { (playerId, el) ->
+      val base = if (playerId in bidderTeamIds) teamScore else el * scale
+      val zeroPenalty =
+        if (playerId !in bidderTeamIds && opponentTeamEl == 0) {
+          zeroPenaltyPoints(effectiveZeroMode, scale, bidEl, 0, MODE_TEAMS)
+        } else 0
+      base + zeroPenalty
+    }
+  }
+
+  /**
+   * Sözlü Koz Maça: herkes söz söyler. Tutarsa 10×söz + fazla el, tutamazsa −10×söz.
+   * [overPenalty] açıksa sözünden 3+ fazla alan da −10×söz yazar (sözü 0 ise ceza yok).
+   */
+  fun scoreKozMacaSozlu(
+    elByPlayerId: Map<Long, Int>,
+    contractByPlayerId: Map<Long, Int>,
+    overPenalty: Boolean = false,
+  ): Map<Long, Int> =
+    elByPlayerId.mapValues { (playerId, el) ->
+      val contract = (contractByPlayerId[playerId] ?: 0).coerceIn(0, 13)
+      when {
+        overPenalty && contract > 0 && el >= contract + 3 -> -contract * 10
+        el >= contract -> contract * 10 + (el - contract)
+        else -> -contract * 10
+      }
+    }
+}

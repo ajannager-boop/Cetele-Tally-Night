@@ -1,0 +1,199 @@
+package com.kutamerikano.app.ui.kut
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.kutamerikano.app.R
+import com.kutamerikano.app.games.kut.KutTask
+
+@Composable
+fun KutCustomSeriesCreateScreen(
+  viewModel: KutSetupViewModel,
+  onBack: () -> Unit,
+  onSaved: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  var name by remember { mutableStateOf("") }
+  var selectedKeys by remember { mutableStateOf<List<String>>(emptyList()) }
+  val canSave = name.trim().isNotEmpty() && selectedKeys.isNotEmpty()
+
+  Scaffold(
+    modifier = modifier,
+    topBar = { KutTopBar(title = stringResource(R.string.kut_custom_create_title), onBack = onBack) },
+    bottomBar = {
+      Button(
+        onClick = {
+          viewModel.createCustomSeries(name.trim(), selectedKeys) { onSaved() }
+        },
+        enabled = canSave,
+        modifier = Modifier.fillMaxWidth().padding(16.dp),
+      ) {
+        Text(stringResource(R.string.common_save))
+      }
+    },
+  ) { innerPadding ->
+    LazyColumn(
+      modifier = Modifier.fillMaxSize().padding(innerPadding),
+      contentPadding = PaddingValues(16.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      item {
+        OutlinedTextField(
+          value = name,
+          onValueChange = { name = it },
+          label = { Text(stringResource(R.string.kut_custom_name_hint)) },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth(),
+        )
+      }
+      item {
+        Text(
+          stringResource(R.string.kut_custom_tasks_hint),
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+      item {
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text(
+            stringResource(R.string.kut_custom_selected_tasks),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+          )
+          Text(
+            stringResource(R.string.kut_custom_selected_count, selectedKeys.size),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      }
+      if (selectedKeys.isEmpty()) {
+        item {
+          Text(
+            stringResource(R.string.kut_custom_no_tasks),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      } else {
+        itemsIndexed(selectedKeys, key = { index, key -> "${index}_$key" }) { index, key ->
+          val task = KutTask.byKey(key) ?: return@itemsIndexed
+          Row(
+            modifier =
+              Modifier.fillMaxWidth()
+                .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(16.dp))
+                .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            Box(
+              modifier =
+                Modifier.size(32.dp).clip(CircleShape)
+                  .background(MaterialTheme.colorScheme.surface),
+              contentAlignment = Alignment.Center,
+            ) {
+              Text(
+                (index + 1).toString(),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+              )
+            }
+            Text(
+              stringResource(task.titleRes),
+              modifier = Modifier.weight(1f),
+              style = MaterialTheme.typography.bodyLarge,
+              fontWeight = FontWeight.Medium,
+            )
+            IconButton(onClick = { selectedKeys = selectedKeys - key }) {
+              Icon(
+                Icons.Filled.Close,
+                contentDescription = stringResource(R.string.common_delete),
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+              )
+            }
+          }
+        }
+      }
+
+      item {
+        Text(
+          stringResource(R.string.kut_available_tasks),
+          style = MaterialTheme.typography.titleMedium,
+          fontWeight = FontWeight.Bold,
+          modifier = Modifier.padding(top = 16.dp),
+        )
+      }
+      items(KutTask.regularTasks, key = { it.key }) { task ->
+        val alreadySelected = task.key in selectedKeys
+        Card(modifier = Modifier.fillMaxWidth()) {
+          Row(
+            modifier =
+              Modifier.fillMaxWidth()
+                .clickable(enabled = !alreadySelected) { selectedKeys = selectedKeys + task.key }
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            Text(
+              stringResource(task.titleRes),
+              modifier = Modifier.weight(1f),
+              style = MaterialTheme.typography.bodyLarge,
+              fontWeight = FontWeight.Medium,
+              color =
+                if (alreadySelected) MaterialTheme.colorScheme.onSurfaceVariant
+                else MaterialTheme.colorScheme.onSurface,
+            )
+            Icon(
+              if (alreadySelected) Icons.Filled.Check else Icons.Filled.Add,
+              contentDescription = null,
+              tint =
+                if (alreadySelected) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+        }
+      }
+    }
+  }
+}

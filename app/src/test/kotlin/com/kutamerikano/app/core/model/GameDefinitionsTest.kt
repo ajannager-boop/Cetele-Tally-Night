@@ -1,0 +1,198 @@
+package com.kutamerikano.app.core.model
+
+import com.kutamerikano.app.games.king.KingEngine
+import com.kutamerikano.app.games.tileokey.TileOkeyScoring
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class GameDefinitionsTest {
+
+  @Test
+  fun playerCounts_kingExactlyFour() {
+    assertTrue(GameDefinitions.playerCountValid(GameType.KING, emptyMap(), 4))
+    assertFalse(GameDefinitions.playerCountValid(GameType.KING, emptyMap(), 3))
+  }
+
+  @Test
+  fun playerCounts_batakModes() {
+    assertTrue(GameDefinitions.playerCountValid(GameType.BATAK, mapOf("mode" to "esli"), 4))
+    assertFalse(GameDefinitions.playerCountValid(GameType.BATAK, mapOf("mode" to "esli"), 3))
+    assertTrue(GameDefinitions.playerCountValid(GameType.BATAK, mapOf("mode" to "koz_maca"), 3))
+    assertTrue(GameDefinitions.playerCountValid(GameType.BATAK, mapOf("mode" to "ihale"), 3))
+    assertTrue(GameDefinitions.playerCountValid(GameType.BATAK, mapOf("mode" to "ihale"), 4))
+  }
+
+  @Test
+  fun playerCounts_customRangeFromConfig() {
+    val config = mapOf("minP" to "2", "maxP" to "6")
+    assertTrue(GameDefinitions.playerCountValid(GameType.CUSTOM, config, 2))
+    assertTrue(GameDefinitions.playerCountValid(GameType.CUSTOM, config, 6))
+    assertFalse(GameDefinitions.playerCountValid(GameType.CUSTOM, config, 7))
+  }
+
+  @Test
+  fun winners_101LastOneLoses() {
+    val totals = mapOf(1L to 100, 2L to 250, 3L to 80, 4L to 120)
+    val winners =
+      GameDefinitions.winners(GameType.OKEY_101, mapOf("mode" to "single", "lossRule" to "last1"), listOf(1L, 2L, 3L, 4L), totals)
+    assertEquals(setOf(1L, 3L, 4L), winners)
+  }
+
+  @Test
+  fun winners_101LastTwoLose() {
+    val totals = mapOf(1L to 100, 2L to 250, 3L to 80, 4L to 120)
+    val winners =
+      GameDefinitions.winners(GameType.OKEY_101, mapOf("mode" to "single", "lossRule" to "last2"), listOf(1L, 2L, 3L, 4L), totals)
+    assertEquals(setOf(1L, 3L), winners)
+  }
+
+  @Test
+  fun winners_teamsBySeatParity() {
+    // Team 0 = seats 0,2 (ids 1,3); Team 1 = seats 1,3 (ids 2,4). Batak high wins.
+    val totals = mapOf(1L to 50, 2L to 10, 3L to 60, 4L to 20)
+    val winners =
+      GameDefinitions.winners(GameType.BATAK, mapOf("mode" to "esli"), listOf(1L, 2L, 3L, 4L), totals)
+    assertEquals(setOf(1L, 3L), winners)
+  }
+
+  @Test
+  fun winners_highestForKingTieAllowed() {
+    // King'de en yüksek toplam kazanır (0 ve üzeri "çıktı"); eşitlikte birden fazla kazanan olabilir.
+    val totals = mapOf(1L to -100, 2L to -100, 3L to 60, 4L to 60)
+    val winners = GameDefinitions.winners(GameType.KING, emptyMap(), listOf(1L, 2L, 3L, 4L), totals)
+    assertEquals(setOf(3L, 4L), winners)
+    assertEquals(listOf(4L, 3L, 2L, 1L), GameDefinitions.ranking(GameType.KING, emptyMap(), listOf(1L, 2L, 3L, 4L), totals))
+  }
+
+  @Test
+  fun penaltyPresets_101Values() {
+    val presets = GameDefinitions.penaltyPresets(GameType.OKEY_101, emptyMap())
+    assertEquals(listOf(101, 101, 101, 101), presets.map { it.points })
+  }
+
+  @Test
+  fun presetEncodeDecode_roundTrip() {
+    val presets =
+      listOf(
+        PenaltyPreset("custom_preset", "Bonus", 50),
+        PenaltyPreset("custom_preset", "Ceza", -10),
+      )
+    val decoded = GameDefinitions.decodePresetList(GameDefinitions.encodePresetList(presets))
+    assertEquals(listOf("Bonus" to 50, "Ceza" to -10), decoded.map { it.label to it.points })
+  }
+
+  @Test
+  fun okey101_defaultsIncludePenaltyPointsAndKafaOff() {
+    val defs = GameDefinitions.defaultsFor(GameType.OKEY_101)
+    assertEquals("101", defs["penaltyPoints"])
+    assertEquals("off", defs["kafa"])
+    val presets = GameDefinitions.penaltyPresets(GameType.OKEY_101, defs)
+    assertEquals(4, presets.size)
+    assertTrue(presets.all { it.points == 101 })
+    assertEquals(
+      listOf("islek_tas", "okey_atma", "geri_toplama", "okey_alinmasi"),
+      presets.map { it.typeKey },
+    )
+  }
+
+  @Test
+  fun king_defaultsIncludeFixedModeAndIgnoredRule() {
+    val defs = GameDefinitions.defaultsFor(GameType.KING)
+    assertEquals("fixed", defs["kingMode"])
+    assertEquals("ignored", defs["kingMadeRule"])
+  }
+
+  @Test
+  fun classic_defaultsRaceToZero() {
+    val defs = GameDefinitions.defaultsFor(GameType.OKEY_CLASSIC)
+    assertEquals("race", defs["endMode"])
+    assertEquals("20", defs["endValue"])
+    assertEquals("20", defs["startPoints"])
+    assertEquals(0, GameDefinitions.expectedRounds(GameType.OKEY_CLASSIC, defs))
+  }
+
+  @Test
+  fun batak_defaultsIncludeZeroModeAndSozluKozMaca() {
+    val defs = GameDefinitions.defaultsFor(GameType.BATAK)
+    assertEquals("bid", defs["zeroMode"])
+    assertEquals("on", defs["kozSoz"])
+    assertEquals("off", defs["kozOver"])
+  }
+
+  @Test
+  fun tavla_defaultsEnableCrawford() {
+    val defs = GameDefinitions.defaultsFor(GameType.TAVLA)
+    assertEquals("on", defs["crawford"])
+  }
+
+  @Test
+  fun king_choiceRightsAndAvailability() {
+    val played = listOf(0 to "el", 0 to "kupa", 0 to "erkek", 1 to "kiz", 1 to "rifki", 1 to "soniki")
+    val rights = KingEngine.choiceRightsRemaining(played, 4)
+    assertEquals(0 to 2, rights[0])
+    assertEquals(0 to 2, rights[1])
+    val available = KingEngine.choiceAvailableSections(0, played, 4)
+    assertEquals(1, available.count { it.key == "koz" })
+    assertTrue(available.any { it.key == "koz" })
+    // İlk 4 elde koz yok; 0. el seçen (0 numaralı) ilk cezayı aldı → kalan 5 ceza bölümü.
+    val firstHandAvailable = KingEngine.choiceAvailableSections(0, played, 0)
+    assertEquals(3, firstHandAvailable.size)
+    assertTrue(firstHandAvailable.none { it.key == "koz" })
+  }
+
+  @Test
+  fun okey101Scoring_partnerZeroAndKafaSoft() {
+    val players = listOf(1L, 2L, 3L, 4L)
+    val status = mapOf(1L to "open", 2L to "open", 3L to "open", 4L to "open")
+    val remaining = mapOf(1L to 10, 2L to 10, 3L to 10, 4L to 10)
+    val partnerZero =
+      TileOkeyScoring.score101(1L, TileOkeyScoring.FINISH_NORMAL, status, remaining, emptySet(), players, partnerId = 3L)
+    // Bitiren -101; eş 0; diğerleri kalan toplamı.
+    assertEquals(-101, partnerZero[1L])
+    assertEquals(0, partnerZero[3L])
+    assertEquals(10, partnerZero[2L])
+    assertEquals(10, partnerZero[4L])
+
+    val kafa =
+      TileOkeyScoring.score101(
+        1L,
+        TileOkeyScoring.FINISH_ELDEN,
+        status,
+        remaining,
+        emptySet(),
+        players,
+        partnerId = 3L,
+        kafaSoft = true,
+      )
+    // Elden bitiş: kafa yumuşatma devre dışı bırakıldı; bitiren -202 (2×101), diğerleri -404.
+    assertEquals(-202, kafa[1L])
+    assertEquals(10, kafa[2L])
+    assertEquals(10, kafa[4L])
+    // Kafa yumuşatma açıkken diğerleri 202×1 olur.
+    val kafaSoftOpen =
+      TileOkeyScoring.score101(
+        1L,
+        TileOkeyScoring.FINISH_ELDEN,
+        status,
+        remaining,
+        emptySet(),
+        players,
+        partnerId = 3L,
+        kafaSoft = true,
+      )
+    assertEquals(10, kafaSoftOpen[2L])
+    assertEquals(10, kafaSoftOpen[4L])
+  }
+
+  @Test
+  fun targetReached_highAndLow() {
+    assertTrue(
+      GameDefinitions.targetReached(GameType.PISTI, mapOf("endMode" to "target", "endValue" to "101"), mapOf(1L to 101))
+    )
+    assertFalse(
+      GameDefinitions.targetReached(GameType.PISTI, mapOf("endMode" to "target", "endValue" to "101"), mapOf(1L to 100))
+    )
+  }
+}

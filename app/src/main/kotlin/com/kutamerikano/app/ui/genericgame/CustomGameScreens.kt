@@ -1,0 +1,396 @@
+package com.kutamerikano.app.ui.genericgame
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kutamerikano.app.R
+import com.kutamerikano.app.core.data.CustomGame
+import com.kutamerikano.app.core.data.CustomGameRepository
+import com.kutamerikano.app.core.model.GameDefinitions
+import com.kutamerikano.app.core.model.PenaltyPreset
+import com.kutamerikano.app.ui.kut.KutTopBar
+import kotlinx.coroutines.launch
+
+@Composable
+fun CustomGamesListScreen(
+  repository: CustomGameRepository,
+  onBack: () -> Unit,
+  onCreate: () -> Unit,
+  onPlay: (CustomGame) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val games by repository.observeCustomGames().collectAsStateWithLifecycle(initialValue = emptyList())
+  var deleteTarget by remember { mutableStateOf<CustomGame?>(null) }
+  val scope = rememberCoroutineScope()
+
+  Scaffold(
+    modifier = modifier,
+    topBar = { KutTopBar(title = stringResource(R.string.custom_games_title), onBack = onBack) },
+    bottomBar = {
+      Column(modifier = Modifier.padding(16.dp)) {
+        Button(onClick = onCreate, modifier = Modifier.fillMaxWidth()) {
+          Icon(Icons.Filled.Add, contentDescription = null)
+          Text(stringResource(R.string.custom_game_create_button), modifier = Modifier.padding(start = 8.dp))
+        }
+      }
+    },
+  ) { innerPadding ->
+    if (games.isEmpty()) {
+      Column(
+        modifier = Modifier.fillMaxSize().padding(innerPadding).padding(32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+      ) {
+        Text(
+          stringResource(R.string.custom_game_empty),
+          style = MaterialTheme.typography.bodyLarge,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+    } else {
+      LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(innerPadding),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        items(games, key = { it.id }) { game ->
+          Card(modifier = Modifier.fillMaxWidth().clickable { onPlay(game) }) {
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(16.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+              Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(game.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                  stringResource(
+                    R.string.custom_game_players_range_format,
+                    game.config["minP"]?.toIntOrNull() ?: 2,
+                    game.config["maxP"]?.toIntOrNull() ?: 8,
+                  ),
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                  stringResource(
+                    if ((game.config["winnerHigh"] ?: "true").toBoolean()) R.string.custom_game_winner_high
+                    else R.string.custom_game_winner_low
+                  ),
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+              IconButton(onClick = { deleteTarget = game }) {
+                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.common_delete))
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  deleteTarget?.let { game ->
+    AlertDialog(
+      onDismissRequest = { deleteTarget = null },
+      title = { Text(game.name) },
+      text = { Text(stringResource(R.string.custom_game_delete_confirm)) },
+      confirmButton = {
+        TextButton(
+          onClick = {
+            deleteTarget = null
+            scope.launch { repository.delete(game.id) }
+          }
+        ) {
+          Text(stringResource(R.string.common_delete), color = MaterialTheme.colorScheme.error)
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { deleteTarget = null }) { Text(stringResource(R.string.common_cancel)) }
+      },
+    )
+  }
+}
+
+private data class PresetRow(var label: String = "", var value: String = "")
+
+@Composable
+fun CustomGameCreateScreen(
+  repository: CustomGameRepository,
+  onBack: () -> Unit,
+  onSaved: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  var name by remember { mutableStateOf("") }
+  var nameError by remember { mutableStateOf(false) }
+  var minP by remember { mutableStateOf(2) }
+  var maxP by remember { mutableStateOf(4) }
+  var winnerHigh by remember { mutableStateOf(true) }
+  var endMode by remember { mutableStateOf("target") }
+  var endValue by remember { mutableStateOf("101") }
+  var start by remember { mutableStateOf("0") }
+  val quickRows = remember { mutableStateListOf(PresetRow()) }
+  val penaltyRows = remember { mutableStateListOf(PresetRow()) }
+  var saving by remember { mutableStateOf(false) }
+  val scope = rememberCoroutineScope()
+
+  Scaffold(
+    modifier = modifier,
+    topBar = { KutTopBar(title = stringResource(R.string.custom_game_create_title), onBack = onBack) },
+    bottomBar = {
+      Column(modifier = Modifier.padding(16.dp)) {
+        Button(
+          onClick = {
+            if (name.isBlank()) {
+              nameError = true
+              return@Button
+            }
+            saving = true
+            val config =
+              buildMap {
+                put("minP", minP.coerceAtLeast(2).toString())
+                put("maxP", maxP.coerceAtLeast(minP).toString())
+                put("winnerHigh", winnerHigh.toString())
+                put("endMode", endMode)
+                put("endValue", endValue.toIntOrNull()?.toString() ?: "0")
+                put("start", start.toIntOrNull()?.toString() ?: "0")
+                put(
+                  "quick",
+                  GameDefinitions.encodePresetList(
+                    quickRows.mapNotNull { row ->
+                      val points = row.value.toIntOrNull() ?: return@mapNotNull null
+                      if (row.label.isBlank()) null else PenaltyPreset("custom_preset", row.label.trim(), points)
+                    }
+                  ),
+                )
+                put(
+                  "penalties",
+                  GameDefinitions.encodePresetList(
+                    penaltyRows.mapNotNull { row ->
+                      val points = row.value.toIntOrNull() ?: return@mapNotNull null
+                      if (row.label.isBlank()) null else PenaltyPreset("custom_preset", row.label.trim(), points)
+                    }
+                  ),
+                )
+              }
+            scope.launch {
+              repository.create(name.trim(), config)
+              saving = false
+              onSaved()
+            }
+          },
+          enabled = !saving,
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Text(stringResource(R.string.common_save))
+        }
+      }
+    },
+  ) { innerPadding ->
+    LazyColumn(
+      modifier = Modifier.fillMaxSize().padding(innerPadding),
+      contentPadding = PaddingValues(16.dp),
+      verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+      item {
+        OutlinedTextField(
+          value = name,
+          onValueChange = {
+            name = it
+            nameError = false
+          },
+          label = { Text(stringResource(R.string.custom_game_name_hint)) },
+          singleLine = true,
+          isError = nameError,
+          supportingText = {
+            if (nameError) {
+              Text(stringResource(R.string.custom_game_name_required), color = MaterialTheme.colorScheme.error)
+            }
+          },
+          modifier = Modifier.fillMaxWidth(),
+        )
+      }
+      item {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          StepperRow2(stringResource(R.string.custom_game_min_players), minP) {
+            minP = it.coerceIn(2, 8)
+            if (maxP < minP) maxP = minP
+          }
+          StepperRow2(stringResource(R.string.custom_game_max_players), maxP) {
+            maxP = it.coerceIn(minP, 8)
+          }
+        }
+      }
+      item {
+        OptionChips(
+          title = stringResource(R.string.custom_game_winner_high),
+          options =
+            listOf(
+              "high" to stringResource(R.string.custom_game_winner_high),
+              "low" to stringResource(R.string.custom_game_winner_low),
+            ),
+          selectedKey = if (winnerHigh) "high" else "low",
+          onSelect = { winnerHigh = it == "high" },
+        )
+      }
+      item {
+        OptionChips(
+          title = stringResource(R.string.generic_end_title),
+          options =
+            listOf(
+              "target" to stringResource(R.string.generic_end_target),
+              "hands" to stringResource(R.string.generic_end_hands),
+              "free" to stringResource(R.string.custom_game_end_none),
+            ),
+          selectedKey = endMode,
+          onSelect = { endMode = it },
+        )
+      }
+      if (endMode != "free") {
+        item {
+          OutlinedTextField(
+            value = endValue,
+            onValueChange = { endValue = it.filter { c -> c.isDigit() } },
+            label = {
+              Text(
+                if (endMode == "target") stringResource(R.string.generic_end_target)
+                else stringResource(R.string.generic_end_hands)
+              )
+            },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier.fillMaxWidth(),
+          )
+        }
+      }
+      item {
+        OutlinedTextField(
+          value = start,
+          onValueChange = { start = it.filter { c -> c.isDigit() || c == '-' } },
+          label = { Text(stringResource(R.string.custom_game_start_points)) },
+          singleLine = true,
+          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+          modifier = Modifier.fillMaxWidth(),
+        )
+      }
+      item {
+        PresetEditor(
+          title = stringResource(R.string.custom_game_quick_title),
+          rows = quickRows,
+          onRowsChange = { quickRows.clear(); quickRows.addAll(it) },
+        )
+      }
+      item {
+        PresetEditor(
+          title = stringResource(R.string.custom_game_penalties_title),
+          rows = penaltyRows,
+          onRowsChange = { penaltyRows.clear(); penaltyRows.addAll(it) },
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun StepperRow2(label: String, value: Int, onChange: (Int) -> Unit) {
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    horizontalArrangement = Arrangement.SpaceBetween,
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Text(label)
+    Stepper(value, onChange)
+  }
+}
+
+@Composable
+private fun PresetEditor(
+  title: String,
+  rows: List<PresetRow>,
+  onRowsChange: (List<PresetRow>) -> Unit,
+) {
+  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+    Text(
+      stringResource(R.string.custom_game_quick_hint),
+      style = MaterialTheme.typography.bodySmall,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    rows.forEachIndexed { index, row ->
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(
+          value = row.label,
+          onValueChange = { value ->
+            val copy = rows.toMutableList()
+            copy[index] = row.copy(label = value)
+            onRowsChange(copy)
+          },
+          label = { Text(stringResource(R.string.custom_game_name_hint)) },
+          singleLine = true,
+          modifier = Modifier.weight(1f),
+        )
+        OutlinedTextField(
+          value = row.value,
+          onValueChange = { value ->
+            val copy = rows.toMutableList()
+            copy[index] = row.copy(value = value.filter { c -> c.isDigit() || c == '-' })
+            onRowsChange(copy)
+          },
+          label = { Text(stringResource(R.string.custom_game_quick_value_hint)) },
+          singleLine = true,
+          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+          modifier = Modifier.weight(1f),
+        )
+        IconButton(
+          onClick = {
+            val copy = rows.toMutableList().also { it.removeAt(index) }
+            onRowsChange(copy.ifEmpty { listOf(PresetRow()) })
+          }
+        ) {
+          Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.common_delete))
+        }
+      }
+    }
+    OutlinedButton(
+      onClick = { onRowsChange(rows + PresetRow()) },
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Icon(Icons.Filled.Add, contentDescription = null)
+      Text(stringResource(R.string.custom_game_add_row), modifier = Modifier.padding(start = 8.dp))
+    }
+  }
+}

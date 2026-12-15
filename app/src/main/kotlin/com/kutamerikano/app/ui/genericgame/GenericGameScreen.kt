@@ -1,0 +1,1773 @@
+package com.kutamerikano.app.ui.genericgame
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.net.Uri
+import android.os.Environment
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kutamerikano.app.R
+import com.kutamerikano.app.core.data.GenericSessionSnapshot
+import com.kutamerikano.app.core.data.Player
+import com.kutamerikano.app.core.model.GameDefinitions
+import com.kutamerikano.app.core.model.GameType
+import com.kutamerikano.app.core.model.PenaltyPreset
+import com.kutamerikano.app.games.batak.BatakEngine
+import com.kutamerikano.app.games.king.KingEngine
+import com.kutamerikano.app.games.pisti.PistiEngine
+import com.kutamerikano.app.games.tileokey.TileOkeyScoring
+import com.kutamerikano.app.games.tavla.TavlaEngine
+import com.kutamerikano.app.ui.kut.KutAvatar
+import com.kutamerikano.app.util.shareScoreSnapshot
+import androidx.compose.ui.platform.LocalContext
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun GenericGameScreen(
+  viewModel: GenericGameViewModel,
+  gameType: GameType,
+  sessionId: Long = 0,
+  onExitHome: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val state by viewModel.uiState.collectAsStateWithLifecycle()
+  val snapshot = state.snapshot
+  val appContext = androidx.compose.ui.platform.LocalContext.current
+
+  LaunchedEffect(gameType, sessionId) { viewModel.loadForGame(gameType, sessionId) }
+
+  Scaffold(
+    modifier = modifier,
+    topBar = {
+      TopAppBar(
+        title = {
+          Text(
+            snapshot?.config?.get("name")?.takeIf { gameType == GameType.CUSTOM }
+              ?: stringResource(gameType.titleRes)
+          )
+        },
+        navigationIcon = {
+          IconButton(onClick = onExitHome) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
+          }
+        },
+      )
+    },
+  ) { innerPadding ->
+    when {
+      snapshot == null -> {
+        Box(modifier = Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
+          if (!state.loading) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+              Text(stringResource(R.string.history_no_rounds))
+              Button(onClick = onExitHome) { Text(stringResource(R.string.generic_home_button)) }
+            }
+          }
+        }
+      }
+      state.isFinished -> {
+        GenericResultContent(
+          snapshot = snapshot,
+          kingMade = state.kingMade,
+          onHome = onExitHome,
+          onRematch = { viewModel.rematch {} },
+          modifier = Modifier.padding(innerPadding),
+        )
+      }
+      else -> {
+        GenericActiveContent(
+          viewModel = viewModel,
+          snapshot = snapshot,
+          modifier = Modifier.padding(innerPadding),
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun GenericActiveContent(
+  viewModel: GenericGameViewModel,
+  snapshot: GenericSessionSnapshot,
+  modifier: Modifier = Modifier,
+) {
+  val appContext = androidx.compose.ui.platform.LocalContext.current
+  val type = snapshot.gameType
+  val config = snapshot.config
+  // Skorlu tur sayısı üzerinden: ceza için açılan skoruz tur el sayısını artırmaz,
+  // panel durumu (remember(roundIndex)) ceza eklenince sıfırlanmaz.
+  val roundIndex = snapshot.scoredRoundCount + 1
+  val players = snapshot.playersSeatOrder
+  val offset = startOffset(type, config)
+  val displayTotals = snapshot.totalsByPlayerId.mapValues { (_, v) -> v + offset }
+  var confirmFinish by remember { mutableStateOf(false) }
+  var confirmUndo by remember { mutableStateOf(false) }
+
+  val leaderUnit: Pair<String, Int>? = remember(snapshot) {
+    if (snapshot.scoredRoundCount == 0) {
+      null
+    } else {
+      val units: List<Pair<String, Int>> =
+        if (GameDefinitions.isTeams(type, config) && players.size == 4) {
+          val tt = GameDefinitions.teamTotals(players.map { it.id }, snapshot.totalsByPlayerId)
+          listOf((tt[0] ?: 0), (tt[1] ?: 0)).mapIndexed { i, v -> (if (i == 0) "A" else "B") to v }
+        } else {
+          players.map { it.fullName to (displayTotals[it.id] ?: 0) }
+        }
+      val sorted =
+        if (GameDefinitions.winnerHighest(type, config)) units.sortedByDescending { it.second }
+        else units.sortedBy { it.second }
+      val top = sorted.firstOrNull()
+      val second = sorted.getOrNull(1)
+      if (top == null || second == null || top.second == second.second) null
+      else top.first to kotlin.math.abs(top.second - second.second)
+    }
+  }
+
+  LazyColumn(
+    modifier = modifier.fillMaxSize(),
+    contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    item { HandHeader(snapshot, roundIndex) }
+    leaderUnit?.let { (label, gap) ->
+      item {
+        val leaderLabel =
+          when (label) {
+            "A" -> stringResource(R.string.generic_team_a)
+            "B" -> stringResource(R.string.generic_team_b)
+            else -> label
+          }
+        Text(
+          stringResource(R.string.generic_leader_gap_format, leaderLabel, gap),
+          style = MaterialTheme.typography.titleSmall,
+          fontWeight = FontWeight.Bold,
+          color = MaterialTheme.colorScheme.primary,
+        )
+      }
+    }
+    item {
+      Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text(
+            stringResource(R.string.generic_totals_title),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+          )
+          if (GameDefinitions.isTeams(type, config) && players.size == 4) {
+            val teamTotals = GameDefinitions.teamTotals(players.map { it.id }, snapshot.totalsByPlayerId)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+              Text("${stringResource(R.string.generic_team_a)}: ${teamTotals[0]}", fontWeight = FontWeight.Bold)
+              Text("${stringResource(R.string.generic_team_b)}: ${teamTotals[1]}", fontWeight = FontWeight.Bold)
+            }
+          }
+          players.forEach { player ->
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                KutAvatar(player, sizeDp = 32)
+                Text(player.fullName)
+              }
+              Text(
+                (displayTotals[player.id] ?: 0).toString(),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+              )
+            }
+          }
+        }
+      }
+    }
+
+    item {
+      when (type) {
+        GameType.KING -> KingPanel(viewModel, snapshot, roundIndex)
+        GameType.BATAK -> BatakPanel(viewModel, snapshot, roundIndex)
+        GameType.PISTI -> PistiPanel(viewModel, snapshot, roundIndex)
+        GameType.TAVLA -> TavlaPanel(viewModel, snapshot, roundIndex)
+        GameType.OKEY_CLASSIC -> ClassicOkeyPanel(viewModel, snapshot, roundIndex)
+        GameType.OKEY_101 -> Okey101Panel(viewModel, snapshot, roundIndex)
+        else -> CustomScorePanel(viewModel, snapshot, roundIndex)
+      }
+    }
+
+    val presets = GameDefinitions.penaltyPresets(type, config)
+    if (presets.isNotEmpty()) {
+      item {
+        PenaltiesSection(
+          viewModel = viewModel,
+          snapshot = snapshot,
+          roundIndex = roundIndex,
+          presets = presets,
+        )
+      }
+    } else if (type == GameType.CUSTOM) {
+      item {
+        val quick = GameDefinitions.quickScoreButtons(config)
+        if (quick.isNotEmpty()) {
+          Text(
+            stringResource(R.string.custom_game_quick_title),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+          )
+        }
+      }
+    }
+
+    item {
+      Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedButton(
+          onClick = { confirmUndo = true },
+          enabled = snapshot.scoredRoundCount > 0,
+          modifier = Modifier.weight(1f),
+        ) {
+          Text(stringResource(R.string.common_undo))
+        }
+        Button(
+          onClick = { shareScoreSnapshot(appContext, snapshot) },
+          modifier = Modifier.weight(1f),
+        ) {
+          Icon(Icons.Filled.Share, contentDescription = null)
+          Text(stringResource(R.string.share_score_title), modifier = Modifier.padding(start = 8.dp))
+        }
+      }
+    }
+    item {
+      OutlinedButton(
+        onClick = { confirmFinish = true },
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Text(stringResource(R.string.generic_finish_now))
+      }
+    }
+  }
+
+  if (confirmUndo) {
+    AlertDialog(
+      onDismissRequest = { confirmUndo = false },
+      title = { Text(stringResource(R.string.common_undo)) },
+      text = { Text(stringResource(R.string.undo_confirm_message)) },
+      confirmButton = {
+        TextButton(
+          onClick = {
+            confirmUndo = false
+            viewModel.undoLastHand()
+          }
+        ) {
+          Text(stringResource(R.string.common_ok))
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { confirmUndo = false }) {
+          Text(stringResource(R.string.common_cancel))
+        }
+      },
+    )
+  }
+
+  if (confirmFinish) {
+    AlertDialog(
+      onDismissRequest = { confirmFinish = false },
+      title = { Text(stringResource(R.string.generic_finish_now)) },
+      text = { Text(stringResource(R.string.kut_finish_game)) },
+      confirmButton = {
+        TextButton(
+          onClick = {
+            confirmFinish = false
+            viewModel.finishNow()
+          }
+        ) {
+          Text(stringResource(R.string.common_ok))
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { confirmFinish = false }) {
+          Text(stringResource(R.string.common_cancel))
+        }
+      },
+    )
+  }
+}
+
+@Composable
+private fun HandHeader(snapshot: GenericSessionSnapshot, roundIndex: Int) {
+  val type = snapshot.gameType
+  val config = snapshot.config
+  val expected = GameDefinitions.expectedRounds(type, config)
+  Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Text(
+      if (expected > 0) stringResource(R.string.generic_hand_of_format, roundIndex, expected)
+      else stringResource(R.string.generic_hand_format, roundIndex),
+      style = MaterialTheme.typography.headlineSmall,
+      fontWeight = FontWeight.Bold,
+    )
+    if (type == GameType.KING && config["kingMode"] == KingEngine.MODE_CHOICE) {
+      val playerCount = snapshot.playersSeatOrder.size
+      val selectorSeat = KingEngine.selectorSeatForHand(snapshot.scoredRoundCount, playerCount)
+      val selector = snapshot.playersSeatOrder.getOrNull(selectorSeat)
+      if (selector != null) {
+        Text(stringResource(R.string.king_selector_format, selector.fullName))
+      }
+      val playedSelections = snapshot.scoredRounds.flatMap { round ->
+        val sel = round.meta["selector"]?.toIntOrNull() ?: return@flatMap emptyList<Pair<Int, String>>()
+        listOf(sel to (round.meta["section"] ?: ""))
+      }.filter { it.second.isNotEmpty() }
+      val rights = KingEngine.choiceRightsRemaining(playedSelections, playerCount)
+      snapshot.playersSeatOrder.forEachIndexed { seat, player ->
+        val (ceza, koz) = rights[seat] ?: (3 to 2)
+        Text(
+          stringResource(R.string.king_rights_choice_format, player.fullName, ceza, koz),
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+    } else if (type == GameType.KING) {
+      val def = KingEngine.buildSequence(snapshot.playersSeatOrder.size).getOrNull(roundIndex - 1)
+      if (def != null) {
+        Text(
+          stringResource(kingSectionRes(def.section.key)),
+          style = MaterialTheme.typography.titleMedium,
+          fontWeight = FontWeight.SemiBold,
+        )
+        val taker = snapshot.playersSeatOrder.getOrNull(def.takerSeat)
+        if (taker != null) {
+          Text(stringResource(R.string.king_taker_format, taker.fullName))
+        }
+        Text(stringResource(R.string.king_unit_points_format, def.section.unitPoints))
+        Text(stringResource(R.string.king_counts_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        snapshot.playersSeatOrder.forEachIndexed { seat, player ->
+          val playedKoz =
+            KingEngine.buildSequence(snapshot.playersSeatOrder.size)
+              .take(snapshot.scoredRoundCount)
+              .count { it.section.key == KingEngine.KOZ.key && it.takerSeat == seat }
+          Text(
+            stringResource(R.string.king_rights_format, player.fullName, 2 - playedKoz),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      }
+    }
+    if (type == GameType.OKEY_CLASSIC && config["endMode"] == "race") {
+      val remaining = (config["startPoints"]?.toIntOrNull() ?: 0) + (snapshot.totalsByPlayerId.values.minOrNull() ?: 0)
+      Text(stringResource(R.string.okey_remaining_points, remaining))
+    }
+  }
+}
+
+@Composable
+internal fun kingSectionRes(key: String): Int =
+  when (key) {
+    KingEngine.EL.key -> R.string.king_section_el
+    KingEngine.KUPA.key -> R.string.king_section_kupa
+    KingEngine.ERKEK.key -> R.string.king_section_erkek
+    KingEngine.KIZ.key -> R.string.king_section_kiz
+    KingEngine.RIFKI.key -> R.string.king_section_rifki
+    KingEngine.SONIKI.key -> R.string.king_section_soniki
+    else -> R.string.king_section_koz
+  }
+
+@Composable
+private fun presetLabel(preset: PenaltyPreset): String =
+  when (preset.typeKey) {
+    "islek_tas" -> stringResource(R.string.penalty_islek_tas)
+    "okey_atma" -> stringResource(R.string.penalty_okey_atma)
+    "geri_toplama" -> stringResource(R.string.penalty_geri_toplama)
+    "okey_alinmasi" -> stringResource(R.string.penalty_okey_alinmasi)
+    "el_gosterme" -> stringResource(R.string.penalty_el_gosterme)
+    else -> preset.label
+  }
+
+@Composable
+private fun storedPenaltyLabel(typeKey: String, label: String): String =
+  when (typeKey) {
+    "islek_tas" -> stringResource(R.string.penalty_islek_tas)
+    "okey_atma" -> stringResource(R.string.penalty_okey_atma)
+    "geri_toplama" -> stringResource(R.string.penalty_geri_toplama)
+    "okey_alinmasi" -> stringResource(R.string.penalty_okey_alinmasi)
+    "el_gosterme" -> stringResource(R.string.penalty_el_gosterme)
+    else -> label
+  }
+
+@Composable
+private fun PenaltiesSection(
+  viewModel: GenericGameViewModel,
+  snapshot: GenericSessionSnapshot,
+  roundIndex: Int,
+  presets: List<PenaltyPreset>,
+) {
+  val currentRound = snapshot.rounds.lastOrNull { it.roundIndex == roundIndex }
+  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Text(
+      stringResource(R.string.generic_penalty_title),
+      style = MaterialTheme.typography.titleMedium,
+      fontWeight = FontWeight.Bold,
+    )
+    snapshot.playersSeatOrder.forEach { player ->
+      Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(player.fullName, fontWeight = FontWeight.Medium)
+        presets.forEach { preset ->
+          Surface(
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.errorContainer,
+            modifier =
+              Modifier.clickable {
+                viewModel.addPenalty(player.id, preset.typeKey, preset.label, preset.points)
+              },
+          ) {
+            Text(
+              "${presetLabel(preset)} (${preset.points})",
+              modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+              color = MaterialTheme.colorScheme.onErrorContainer,
+              style = MaterialTheme.typography.labelLarge,
+            )
+          }
+        }
+      }
+    }
+    currentRound?.penalties?.forEach { penalty ->
+      val owner =
+        snapshot.sessionPlayerIdByPlayerId.entries
+          .firstOrNull { it.value == penalty.sessionPlayerId }
+          ?.key
+          ?.let { id -> snapshot.playersSeatOrder.firstOrNull { it.id == id } }
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text("${owner?.fullName ?: ""}: ${storedPenaltyLabel(penalty.typeKey, penalty.label)} ${penalty.points}")
+        IconButton(onClick = { viewModel.deletePenalty(penalty.id) }) {
+          Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.common_delete))
+        }
+      }
+    }
+  }
+}
+
+/* ------------------------------- Paneller ------------------------------- */
+
+@Composable
+private fun SimpleScorePanel(
+  viewModel: GenericGameViewModel,
+  snapshot: GenericSessionSnapshot,
+  roundIndex: Int,
+  presets: List<PenaltyPreset>,
+  quickSetter: ((Long) -> Unit)? = null,
+  onTextChange: ((Long, String) -> Unit)? = null,
+  texts: MutableMap<Long, String>? = null,
+) {
+  val players = snapshot.playersSeatOrder
+  val localTexts = texts ?: remember(roundIndex) {
+    mutableStateMapOf<Long, String>().apply { players.forEach { put(it.id, "") } }
+  }
+  Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    players.forEach { player ->
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        KutAvatar(player, sizeDp = 36)
+        Text(player.fullName, modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
+        OutlinedTextField(
+          value = localTexts[player.id] ?: "",
+          onValueChange = { value ->
+            val filtered = value.filter { it.isDigit() || it == '-' }
+            localTexts[player.id] = filtered
+            onTextChange?.invoke(player.id, filtered)
+          },
+          label = { Text(stringResource(R.string.generic_score_hint)) },
+          singleLine = true,
+          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+          modifier = Modifier.size(width = 110.dp, height = 56.dp),
+        )
+      }
+      if (presets.isNotEmpty()) {
+        Row(
+          modifier = Modifier.horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          presets.forEach { preset ->
+            Surface(
+              shape = RoundedCornerShape(50),
+              color = MaterialTheme.colorScheme.surfaceVariant,
+              modifier =
+                Modifier.clickable {
+                  onTextChange?.invoke(player.id, preset.points.toString())
+                  localTexts[player.id] = preset.points.toString()
+                },
+            ) {
+              Text(
+                "${presetLabel(preset)} (${preset.points})",
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                style = MaterialTheme.typography.labelLarge,
+              )
+            }
+          }
+        }
+      }
+      quickSetter?.invoke(player.id)
+    }
+    Button(
+      onClick = {
+        val scores = players.associate { it.id to (localTexts[it.id]?.toIntOrNull() ?: 0) }
+        viewModel.saveHand(scores, emptyMap())
+      },
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Icon(Icons.Filled.Check, contentDescription = null)
+      Text(stringResource(R.string.generic_save_hand), modifier = Modifier.padding(start = 8.dp))
+    }
+  }
+}
+
+@Composable
+private fun CustomScorePanel(viewModel: GenericGameViewModel, snapshot: GenericSessionSnapshot, roundIndex: Int) {
+  val players = snapshot.playersSeatOrder
+  val quick = GameDefinitions.quickScoreButtons(snapshot.config)
+  val texts = remember(roundIndex) {
+    mutableStateMapOf<Long, String>().apply { players.forEach { put(it.id, "") } }
+  }
+  Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    players.forEach { player ->
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        KutAvatar(player, sizeDp = 36)
+        Text(player.fullName, modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
+        OutlinedTextField(
+          value = texts[player.id] ?: "",
+          onValueChange = { texts[player.id] = it.filter { c -> c.isDigit() || c == '-' } },
+          label = { Text(stringResource(R.string.generic_score_hint)) },
+          singleLine = true,
+          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+          modifier = Modifier.size(width = 110.dp, height = 56.dp),
+        )
+      }
+      if (quick.isNotEmpty()) {
+        Row(
+          modifier = Modifier.horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          quick.forEach { preset ->
+            Surface(
+              shape = RoundedCornerShape(50),
+              color = MaterialTheme.colorScheme.surfaceVariant,
+              modifier =
+                Modifier.clickable {
+                  val current = texts[player.id]?.toIntOrNull() ?: 0
+                  texts[player.id] = (current + preset.points).toString()
+                },
+            ) {
+              Text(
+                "${preset.label} (${preset.points})",
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                style = MaterialTheme.typography.labelLarge,
+              )
+            }
+          }
+        }
+      }
+    }
+    Button(
+      onClick = {
+        val scores = players.associate { it.id to (texts[it.id]?.toIntOrNull() ?: 0) }
+        viewModel.saveHand(scores, emptyMap())
+      },
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Icon(Icons.Filled.Check, contentDescription = null)
+      Text(stringResource(R.string.generic_save_hand), modifier = Modifier.padding(start = 8.dp))
+    }
+  }
+}
+
+@Composable
+private fun Okey101Panel(viewModel: GenericGameViewModel, snapshot: GenericSessionSnapshot, roundIndex: Int) {
+  val players = snapshot.playersSeatOrder
+  var finisherId by remember(roundIndex) { mutableStateOf<Long?>(null) }
+  var finishType by remember(roundIndex) { mutableStateOf(TileOkeyScoring.FINISH_NORMAL) }
+  val statusByPlayer = remember(roundIndex) {
+    mutableStateMapOf<Long, String>().apply { players.forEach { put(it.id, TileOkeyScoring.STATUS_NOT_OPEN) } }
+  }
+  val remainingByPlayer = remember(roundIndex) {
+    mutableStateMapOf<Long, String>().apply { players.forEach { put(it.id, "0") } }
+  }
+  val jokerLeftByPlayer = remember(roundIndex) {
+    mutableStateMapOf<Long, Boolean>().apply { players.forEach { put(it.id, false) } }
+  }
+
+  val teams = GameDefinitions.isTeams(GameType.OKEY_101, snapshot.config)
+  val partnerId: Long? =
+    if (teams && finisherId != null && players.size == 4) {
+      val finisherSeat = players.indexOfFirst { it.id == finisherId }
+      if (finisherSeat >= 0) players[(finisherSeat + 2) % 4].id else null
+    } else {
+      null
+    }
+  val eldenFinish =
+    finishType == TileOkeyScoring.FINISH_ELDEN || finishType == TileOkeyScoring.FINISH_ELDEN_OK
+  val partnerZeroApplies = partnerId != null && !eldenFinish
+
+  val scores =
+    TileOkeyScoring.score101(
+      finisherId = finisherId,
+      finishType = finishType,
+      statusByPlayerId = statusByPlayer,
+      remainingByPlayerId = players.associate { it.id to (remainingByPlayer[it.id]?.toIntOrNull() ?: 0) },
+      jokerLeftIds = jokerLeftByPlayer.filterValues { it }.keys,
+      playerIds = players.map { it.id },
+      partnerId = partnerId,
+      kafaSoft = snapshot.config["kafa"] == "on",
+    )
+
+  Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Text(stringResource(R.string.okey_finisher_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+    PlayerChips(players, finisherId, noneLabel = stringResource(R.string.okey101_no_finisher)) { finisherId = it }
+    if (finisherId != null) {
+      OptionChips(
+        title = stringResource(R.string.okey101_finish_type_title),
+        options =
+          listOf(
+            TileOkeyScoring.FINISH_NORMAL to stringResource(R.string.okey101_finish_normal),
+            TileOkeyScoring.FINISH_OK to stringResource(R.string.okey101_finish_okey),
+            TileOkeyScoring.FINISH_PAIRS to stringResource(R.string.okey101_finish_pairs),
+            TileOkeyScoring.FINISH_PAIRS_OK to stringResource(R.string.okey101_finish_pairs_okey),
+            TileOkeyScoring.FINISH_ELDEN to stringResource(R.string.okey101_finish_elden),
+            TileOkeyScoring.FINISH_ELDEN_OK to stringResource(R.string.okey101_finish_elden_okey),
+          ),
+        selectedKey = finishType,
+        onSelect = { finishType = it },
+      )
+    }
+    players.forEach { player ->
+      val status = statusByPlayer[player.id] ?: TileOkeyScoring.STATUS_NOT_OPEN
+      val isFinisher = player.id == finisherId
+      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          KutAvatar(player, sizeDp = 36)
+          Text(player.fullName, fontWeight = FontWeight.Medium)
+          Text(
+            (scores[player.id] ?: 0).toString(),
+            modifier = Modifier.weight(1f),
+            textAlign = TextAlign.End,
+            fontWeight = FontWeight.Bold,
+          )
+        }
+        if (partnerZeroApplies && player.id == partnerId) {
+          Text(
+            stringResource(R.string.okey101_partner_zero),
+            color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.SemiBold,
+          )
+        }
+        if (!isFinisher && !(partnerZeroApplies && player.id == partnerId)) {
+          Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            ChipItem(stringResource(R.string.okey101_status_open), status == TileOkeyScoring.STATUS_OPEN) {
+              statusByPlayer[player.id] = TileOkeyScoring.STATUS_OPEN
+            }
+            ChipItem(stringResource(R.string.okey101_status_pairs), status == TileOkeyScoring.STATUS_PAIRS) {
+              statusByPlayer[player.id] = TileOkeyScoring.STATUS_PAIRS
+            }
+            ChipItem(stringResource(R.string.okey101_status_notopen), status == TileOkeyScoring.STATUS_NOT_OPEN) {
+              statusByPlayer[player.id] = TileOkeyScoring.STATUS_NOT_OPEN
+            }
+            ChipItem(
+              stringResource(R.string.okey101_status_pairs_notopen),
+              status == TileOkeyScoring.STATUS_PAIRS_NOT_OPEN,
+            ) {
+              statusByPlayer[player.id] = TileOkeyScoring.STATUS_PAIRS_NOT_OPEN
+            }
+          }
+          if (status == TileOkeyScoring.STATUS_OPEN || status == TileOkeyScoring.STATUS_PAIRS) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              OutlinedTextField(
+                value = remainingByPlayer[player.id] ?: "0",
+                onValueChange = { remainingByPlayer[player.id] = it.filter { c -> c.isDigit() } },
+                label = { Text(stringResource(R.string.okey101_remaining_label)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.weight(1f),
+              )
+            }
+            Row(
+              modifier = Modifier.clickable { jokerLeftByPlayer[player.id] = !(jokerLeftByPlayer[player.id] ?: false) },
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Checkbox(
+                checked = jokerLeftByPlayer[player.id] ?: false,
+                onCheckedChange = { jokerLeftByPlayer[player.id] = it },
+              )
+              Text(stringResource(R.string.okey101_joker_left))
+            }
+          }
+        }
+      }
+    }
+    Button(
+      onClick = {
+        val meta =
+          buildMap {
+            finisherId?.let { put("finisher", it.toString()) }
+            put("finishType", finishType)
+            put("statuses", statusByPlayer.entries.joinToString(",") { "${it.key}:${it.value}" })
+          }
+        viewModel.saveHand(scores, meta)
+      },
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Icon(Icons.Filled.Check, contentDescription = null)
+      Text(stringResource(R.string.generic_save_hand), modifier = Modifier.padding(start = 8.dp))
+    }
+  }
+}
+
+@Composable
+private fun QuickChip(label: String, onClick: () -> Unit) {
+  Surface(
+    shape = RoundedCornerShape(50),
+    color = MaterialTheme.colorScheme.primaryContainer,
+    modifier = Modifier.clickable(onClick = onClick),
+  ) {
+    Text(
+      label,
+      modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+      style = MaterialTheme.typography.labelLarge,
+      fontWeight = FontWeight.SemiBold,
+    )
+  }
+}
+
+@Composable
+private fun ClassicOkeyPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionSnapshot, roundIndex: Int) {
+  val players = snapshot.playersSeatOrder
+  val config = snapshot.config
+  var finisherId by remember(roundIndex) { mutableStateOf<Long?>(null) }
+  var finishType by remember(roundIndex) { mutableStateOf(TileOkeyScoring.CLASSIC_NORMAL) }
+  // Gösterge otomatik dönüşümü: önceki elin göstergesinden sonraki oyuncu önerilir.
+  val suggestedIndicatorId: Long? =
+    snapshot.scoredRounds.lastOrNull()?.meta?.get("indicator")?.toLongOrNull()?.let { prevId ->
+      val seat = players.indexOfFirst { it.id == prevId }
+      if (seat >= 0 && players.isNotEmpty()) players[(seat + 1) % players.size].id else null
+    }
+  var indicatorId by remember(roundIndex) { mutableStateOf<Long?>(suggestedIndicatorId) }
+  val dropProfileRaw = config["dropProfile"] ?: "1/2"
+  val dropProfile =
+    if (dropProfileRaw == "custom") "custom:${config["dropBase"] ?: "3"}" else dropProfileRaw
+  val teams = GameDefinitions.isTeams(GameType.OKEY_CLASSIC, config)
+
+  val scores =
+    TileOkeyScoring.scoreClassic(
+      finisherId = finisherId,
+      finishType = finishType,
+      indicatorId = indicatorId,
+      seatPlayerIds = players.map { it.id },
+      dropProfile = dropProfile,
+      teams = teams,
+    )
+
+  Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Text(stringResource(R.string.okey_finisher_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+    PlayerChips(players, finisherId, noneLabel = stringResource(R.string.okey_no_finisher)) { finisherId = it }
+    if (finisherId != null) {
+      OptionChips(
+        title = stringResource(R.string.okey101_finish_type_title),
+        options =
+          listOf(
+            TileOkeyScoring.CLASSIC_NORMAL to stringResource(R.string.okey_finish_normal),
+            TileOkeyScoring.CLASSIC_OK to stringResource(R.string.okey_finish_okey),
+            TileOkeyScoring.CLASSIC_PAIRS to stringResource(R.string.okey_classic_finish_pairs),
+            TileOkeyScoring.CLASSIC_PAIRS_OK to stringResource(R.string.okey_classic_finish_pairs_okey),
+          ),
+        selectedKey = finishType,
+        onSelect = { finishType = it },
+      )
+    }
+    if ((config["indicator"] ?: "on") == "on") {
+      Text(stringResource(R.string.okey_indicator_select), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+      PlayerChips(players, indicatorId, noneLabel = stringResource(R.string.generic_none)) { indicatorId = it }
+      if (suggestedIndicatorId != null && indicatorId == suggestedIndicatorId) {
+        Text(
+          stringResource(R.string.okey_indicator_auto_hint),
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+    }
+    Card(modifier = Modifier.fillMaxWidth()) {
+      Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        players.forEach { player ->
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(player.fullName)
+            Text((scores[player.id] ?: 0).toString(), fontWeight = FontWeight.SemiBold)
+          }
+        }
+      }
+    }
+    Button(
+      onClick = {
+        val meta =
+          buildMap {
+            finisherId?.let { put("finisher", it.toString()) }
+            put("finishType", finishType)
+            indicatorId?.let { put("indicator", it.toString()) }
+            put("dropProfile", dropProfile)
+          }
+        viewModel.saveHand(scores, meta)
+      },
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Icon(Icons.Filled.Check, contentDescription = null)
+      Text(stringResource(R.string.generic_save_hand), modifier = Modifier.padding(start = 8.dp))
+    }
+  }
+}
+
+@Composable
+private fun KingPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionSnapshot, roundIndex: Int) {
+  val players = snapshot.playersSeatOrder
+  val def = KingEngine.buildSequence(players.size).getOrNull(roundIndex - 1)
+  if (def == null) return
+  val threshold = snapshot.config["threshold"]?.toIntOrNull() ?: 10
+  val mode = snapshot.config["kingMode"] ?: KingEngine.MODE_FIXED
+  val kingMadeRule = snapshot.config["kingMadeRule"] ?: "celebrate"
+  val playedSelections = snapshot.scoredRounds.flatMap { round ->
+    val meta = round.meta
+    val selector = meta["selector"]?.toIntOrNull() ?: return@flatMap emptyList<Pair<Int, String>>()
+    listOf(selector to (meta["section"] ?: ""))
+  }.filter { it.second.isNotEmpty() }
+  val handIndexZeroBased = snapshot.scoredRoundCount
+  val selectorSeat = KingEngine.selectorSeatForHand(handIndexZeroBased, players.size)
+  val selector = players.getOrNull(selectorSeat)
+  val availableSections =
+    if (mode == KingEngine.MODE_CHOICE) {
+      KingEngine.choiceAvailableSections(selectorSeat, playedSelections, handIndexZeroBased)
+    } else {
+      listOf(def.section)
+    }
+  var selectedSectionKey by remember(roundIndex) { mutableStateOf<String?>(null) }
+  val chosenSection =
+    availableSections.firstOrNull { it.key == selectedSectionKey }
+      ?: availableSections.firstOrNull()
+      ?: def.section
+  val section = chosenSection
+  val takerSeatForMeta = if (mode == KingEngine.MODE_CHOICE) selectorSeat else def.takerSeat
+
+  val trumpOptions = listOf("spades", "hearts", "diamonds", "clubs")
+  var trump by remember(roundIndex) { mutableStateOf("spades") }
+
+  if (mode == KingEngine.MODE_CHOICE) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      Text(
+        stringResource(R.string.king_selector_format, selector?.fullName ?: "-"),
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+      )
+      if (availableSections.size > 1) {
+        Text(
+          stringResource(R.string.king_choose_section),
+          style = MaterialTheme.typography.titleSmall,
+          fontWeight = FontWeight.SemiBold,
+        )
+        Row(
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          modifier = Modifier.horizontalScroll(rememberScrollState()),
+        ) {
+          availableSections.forEach { available ->
+            val isSelected = available.key == chosenSection.key
+            Surface(
+              shape = RoundedCornerShape(50),
+              color =
+                if (isSelected) MaterialTheme.colorScheme.primaryContainer
+                else MaterialTheme.colorScheme.surfaceVariant,
+              modifier = Modifier.clickable { selectedSectionKey = available.key },
+            ) {
+              Text(
+                stringResource(kingSectionRes(available.key)),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                color =
+                  if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
+                  else MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // Koz rengi seçimi Kaydet'ten önce gösterilir (kayıt sırasında unutulmasın).
+  if (section.key == KingEngine.KOZ.key) {
+    Text(stringResource(R.string.king_trump_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+    OptionChips(
+      title = stringResource(R.string.king_trump_title),
+      options =
+        trumpOptions.map { it to stringResource(
+          when (it) {
+            "hearts" -> R.string.suit_hearts
+            "diamonds" -> R.string.suit_diamonds
+            "clubs" -> R.string.suit_clubs
+            else -> R.string.suit_spades
+          }
+        ) },
+      selectedKey = trump,
+      onSelect = { trump = it },
+    )
+  }
+
+  when (section.kind) {
+    KingEngine.KingKind.COUNTS -> {
+      val texts = remember(roundIndex) {
+        mutableStateMapOf<Long, String>().apply { players.forEach { put(it.id, "0") } }
+      }
+      val total = players.sumOf { texts[it.id]?.toIntOrNull() ?: 0 }
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        players.forEach { player ->
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            KutAvatar(player, sizeDp = 36)
+            Text(player.fullName, modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
+            Stepper(
+              value = texts[player.id]?.toIntOrNull() ?: 0,
+              onChange = { texts[player.id] = it.toString() },
+            )
+          }
+        }
+        if (total != section.expectedTotal) {
+          Text(
+            stringResource(R.string.king_counts_expected, section.expectedTotal, total),
+            color = MaterialTheme.colorScheme.error,
+          )
+        }
+        Button(
+          onClick = {
+            val counts = players.associate { it.id to (texts[it.id]?.toIntOrNull() ?: 0) }
+            val scores = KingEngine.scoresForCounts(section, counts)
+            val meta =
+              buildMap {
+                put("section", section.key)
+                put("takerSeat", takerSeatForMeta.toString())
+                put("counts", counts.entries.joinToString(",") { "${it.key}:${it.value}" })
+                if (mode == KingEngine.MODE_CHOICE) put("selector", selectorSeat.toString())
+                if (section.key == KingEngine.KOZ.key) put("trump", trump)
+                if (section.key == KingEngine.KOZ.key && counts.values.any { it >= threshold }) {
+                  put("kingMade", "1")
+                }
+              }
+            viewModel.saveHand(scores, meta)
+          },
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Icon(Icons.Filled.Check, contentDescription = null)
+          Text(stringResource(R.string.generic_save_hand), modifier = Modifier.padding(start = 8.dp))
+        }
+      }
+    }
+    KingEngine.KingKind.SELECT_ONE -> {
+      var selected by remember(roundIndex) { mutableStateOf<Long?>(null) }
+      Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(stringResource(R.string.king_rifki_select), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        PlayerChips(players, selected, null) { selected = it }
+        if (mode == KingEngine.MODE_CHOICE && selector != null) {
+          Text(
+            stringResource(R.string.king_selector_format, selector.fullName),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+        Button(
+          onClick = {
+            selected?.let { sel ->
+              viewModel.saveHand(
+                KingEngine.scoresForRifki(sel, players.map { it.id }),
+                buildMap {
+                  put("section", section.key)
+                  put("takerSeat", takerSeatForMeta.toString())
+                  put("rifki", sel.toString())
+                  if (mode == KingEngine.MODE_CHOICE) put("selector", selectorSeat.toString())
+                },
+              )
+            }
+          },
+          enabled = selected != null,
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Icon(Icons.Filled.Check, contentDescription = null)
+          Text(stringResource(R.string.generic_save_hand), modifier = Modifier.padding(start = 8.dp))
+        }
+      }
+    }
+    KingEngine.KingKind.SELECT_TWO -> {
+      var twelfth by remember(roundIndex) { mutableStateOf<Long?>(null) }
+      var thirteenth by remember(roundIndex) { mutableStateOf<Long?>(null) }
+      Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(stringResource(R.string.king_soniki_12), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        PlayerChips(players, twelfth, null) { twelfth = it }
+        Text(stringResource(R.string.king_soniki_13), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        PlayerChips(players, thirteenth, null) { thirteenth = it }
+        if (mode == KingEngine.MODE_CHOICE) {
+          Text(
+            stringResource(R.string.king_selector_format, selector?.fullName ?: "-"),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+        Button(
+          onClick = {
+            if (twelfth != null && thirteenth != null) {
+              viewModel.saveHand(
+                KingEngine.scoresForSonIki(twelfth!!, thirteenth!!, players.map { it.id }),
+                buildMap {
+                  put("section", section.key)
+                  put("takerSeat", takerSeatForMeta.toString())
+                  put("twelfth", twelfth.toString())
+                  put("thirteenth", thirteenth.toString())
+                  if (mode == KingEngine.MODE_CHOICE) put("selector", selectorSeat.toString())
+                },
+              )
+            }
+          },
+          enabled = twelfth != null && thirteenth != null,
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Icon(Icons.Filled.Check, contentDescription = null)
+          Text(stringResource(R.string.generic_save_hand), modifier = Modifier.padding(start = 8.dp))
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun BatakPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionSnapshot, roundIndex: Int) {
+  val players = snapshot.playersSeatOrder
+  val config = snapshot.config
+  val mode = config["mode"] ?: BatakEngine.MODE_AUCTION
+  val profile = config["profile"] ?: BatakEngine.PROFILE_EL_KADAR
+  val zeroPenalty = (config["zeroPenalty"] ?: "on") == "on"
+  val zeroMode = config["zeroMode"] ?: BatakEngine.ZERO_FIXED
+  val kozSoz = (config["kozSoz"] ?: "on") == "on"
+  val kozOver = (config["kozOver"] ?: "off") == "on"
+  val isTeamsMode = mode == BatakEngine.MODE_TEAMS
+  val texts = remember(roundIndex) {
+    mutableStateMapOf<Long, String>().apply { players.forEach { put(it.id, "0") } }
+  }
+  var bidderId by remember(roundIndex) { mutableStateOf<Long?>(null) }
+  var bid by remember(roundIndex) { mutableStateOf(if (isTeamsMode) 90 else 70) }
+  var trump by remember(roundIndex) { mutableStateOf("spades") }
+  // Sözlü Koz Maça: her oyuncu kendi sözünü söyler (0-13 el); önizleme ve kayıt bu haritadan türetilir.
+  val contractsByPlayer = remember(roundIndex) {
+    mutableStateMapOf<Long, Int>().apply { players.forEach { put(it.id, 7) } }
+  }
+  val appliedContracts: Map<Long, Int> = players.associate { it.id to (contractsByPlayer[it.id] ?: 7) }
+
+  val hands = players.associate { it.id to (texts[it.id]?.toIntOrNull() ?: 0) }
+  val bidOptions = BatakEngine.bidOptions(mode)
+  if (bid !in bidOptions) bid = bidOptions.first()
+
+  val preview: Map<Long, Int> =
+    when {
+      mode == BatakEngine.MODE_KOZ_MACA ->
+        if (kozSoz) {
+          BatakEngine.scoreKozMacaSozlu(hands, appliedContracts, overPenalty = kozOver)
+        } else {
+          BatakEngine.scoreHand(mode, profile, null, bid, hands, zeroPenalty, zeroMode)
+        }
+      isTeamsMode ->
+        if (bidderId == null) {
+          // Şu an hiç ihale yok: sadece el toplamları verir (önyüz).
+          players.associate { it.id to (hands[it.id] ?: 0) }
+        } else {
+          val chosenBidder = bidderId!!
+          BatakEngine.scoreTeamsHand(
+            profile = profile,
+            bidderId = chosenBidder,
+            bidPoints = bid,
+            elByPlayerId = hands,
+            playerIdsSeatOrder = players.map { it.id },
+            zeroPenaltyEnabled = zeroPenalty,
+            zeroMode = zeroMode,
+          )
+        }
+      bidderId == null -> BatakEngine.scoreHand(mode, profile, null, bid, hands, zeroPenalty, zeroMode)
+      else -> {
+        val chosenBidder = bidderId
+        BatakEngine.scoreHand(mode, profile, chosenBidder, bid, hands, zeroPenalty, zeroMode)
+      }
+    }
+  val totalHands = hands.values.sum()
+  val expected = BatakEngine.expectedHandTotal(mode)
+
+  Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    if (mode != BatakEngine.MODE_KOZ_MACA) {
+      Text(stringResource(R.string.batak_bidder_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+      PlayerChips(players, bidderId, null) { bidderId = it }
+      Text(stringResource(R.string.batak_bid_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+      Row(
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        bidOptions.forEach { value ->
+          Surface(
+            shape = RoundedCornerShape(50),
+            color =
+              if (value == bid) MaterialTheme.colorScheme.primaryContainer
+              else MaterialTheme.colorScheme.surfaceVariant,
+            modifier = Modifier.clickable { bid = value },
+          ) {
+            Text(
+              value.toString(),
+              modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+              fontWeight = if (value == bid) FontWeight.Bold else FontWeight.Normal,
+            )
+          }
+        }
+      }
+      if (isTeamsMode) {
+        val chosenBidder = bidderId
+        if (chosenBidder != null) {
+          val partnerIndex = (players.indexOfFirst { it.id == chosenBidder } + 2) % players.size
+          val partner = players.getOrNull(partnerIndex)
+          Text(
+            stringResource(R.string.batak_teams_partner_hint, partner?.fullName ?: "-"),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      }
+    }
+    if (mode == BatakEngine.MODE_KOZ_MACA && kozSoz) {
+      Text(stringResource(R.string.batak_contract_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+      players.forEach { player ->
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          KutAvatar(player, sizeDp = 36)
+          Text(player.fullName, modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
+          Stepper(value = contractsByPlayer[player.id] ?: 7) { value ->
+            contractsByPlayer[player.id] = value.coerceIn(0, 13)
+          }
+        }
+      }
+      Text(
+        stringResource(R.string.batak_koz_soz_note),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
+    if (mode != BatakEngine.MODE_KOZ_MACA) {
+      // Koz Maça'da koz her zaman maçadır; seçici gösterilmez.
+      Text(stringResource(R.string.batak_trump_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+      OptionChips(
+        title = stringResource(R.string.batak_trump_title),
+        options =
+          listOf(
+            "spades" to stringResource(R.string.suit_spades),
+            "hearts" to stringResource(R.string.suit_hearts),
+            "diamonds" to stringResource(R.string.suit_diamonds),
+            "clubs" to stringResource(R.string.suit_clubs),
+          ),
+        selectedKey = trump,
+        onSelect = { trump = it },
+      )
+    }
+    Text(stringResource(R.string.batak_hands_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+    players.forEach { player ->
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        KutAvatar(player, sizeDp = 36)
+        Text(player.fullName, modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
+        Stepper(value = hands[player.id] ?: 0, onChange = { texts[player.id] = it.toString() })
+      }
+    }
+    if (totalHands != expected) {
+      Text(
+        stringResource(R.string.king_counts_expected, expected, totalHands),
+        color = MaterialTheme.colorScheme.error,
+      )
+    }
+    Card(modifier = Modifier.fillMaxWidth()) {
+      Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(stringResource(R.string.batak_preview_title), fontWeight = FontWeight.Bold)
+        if (mode != BatakEngine.MODE_KOZ_MACA && bidderId != null) {
+          val chosenBidder = bidderId
+          val bidderEl = hands[chosenBidder] ?: 0
+          val made = if (isTeamsMode) {
+            val partnerId = players.getOrNull((players.indexOfFirst { it.id == chosenBidder } + 2) % players.size)?.id
+            val teamEl = (hands[chosenBidder] ?: 0) + (hands[partnerId] ?: 0)
+            teamEl >= bid / 10
+          } else {
+            bidderEl >= bid / 10
+          }
+          Text(
+            if (made) stringResource(R.string.batak_made) else stringResource(R.string.batak_failed),
+            color = if (made) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+          )
+        }
+        players.forEach { player ->
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(player.fullName)
+            Text((preview[player.id] ?: 0).toString(), fontWeight = FontWeight.SemiBold)
+          }
+        }
+      }
+    }
+    Button(
+      onClick = {
+        val meta =
+          buildMap {
+            put("mode", mode)
+            put("trump", if (mode == BatakEngine.MODE_KOZ_MACA) "spades" else trump)
+            if (isTeamsMode) put("teams", "1")
+            bidderId?.let { put("bidder", it.toString()) }
+            if (mode == BatakEngine.MODE_KOZ_MACA && kozSoz) {
+              put("contracts", appliedContracts.entries.joinToString(",") { (p, v) -> "$p:$v" })
+              put("kozSoz", "1")
+              if (kozOver) put("kozOver", "1")
+            }
+            put("bid", bid.toString())
+            put("hands", hands.entries.joinToString(",") { "${it.key}:${it.value}" })
+          }
+        viewModel.saveHand(preview, meta)
+      },
+      enabled = mode == BatakEngine.MODE_KOZ_MACA || bidderId != null,
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Icon(Icons.Filled.Check, contentDescription = null)
+      Text(stringResource(R.string.generic_save_hand), modifier = Modifier.padding(start = 8.dp))
+    }
+  }
+}
+
+@Composable
+private fun PistiPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionSnapshot, roundIndex: Int) {
+  val players = snapshot.playersSeatOrder
+  val teams = GameDefinitions.isTeams(GameType.PISTI, snapshot.config)
+  val sideCount = if (teams) 2 else players.size
+  val sidePlayers: List<List<Player>> =
+    if (teams) {
+      listOf(
+        players.filterIndexed { index, _ -> GameDefinitions.teamOf(index) == 0 },
+        players.filterIndexed { index, _ -> GameDefinitions.teamOf(index) == 1 },
+      )
+    } else {
+      players.map { listOf(it) }
+    }
+
+  val inputs = remember(roundIndex) {
+    List(sideCount) { PistiEngine.SideInput() }.toMutableStateListCompat()
+  }
+
+  fun setSide(index: Int, side: PistiEngine.SideInput) {
+    inputs[index] = side
+  }
+
+  val cardsTaken = remember(roundIndex) {
+    mutableStateMapOf<Int, String>().apply { inputs.indices.forEach { put(it, "") } }
+  }
+  val takenBySide = inputs.indices.map { cardsTaken[it]?.toIntOrNull() }
+  val bothTaken = sideCount == 2 && takenBySide.all { it != null }
+  val resolvedMost =
+    if (bothTaken) {
+      PistiEngine.resolveMostCards(takenBySide[0]!!, takenBySide[1]!!)
+    } else {
+      null
+    }
+  val computedInputs =
+    inputs.mapIndexed { index, input ->
+      val taken = takenBySide[index]
+      val withCards = if (taken != null) input.copy(cardsTaken = taken) else input
+      if (resolvedMost != null) {
+        withCards.copy(mostCards = if (index == 0) resolvedMost.first else resolvedMost.second)
+      } else {
+        withCards
+      }
+    }
+
+  val scoresA = PistiEngine.scoreSide(computedInputs[0])
+  val scoresB =
+    if (sideCount == 2) PistiEngine.scoreSide(computedInputs[1]) else 0
+
+  val cardsTotal = computedInputs.sumOf { it.cardsTaken ?: 0 }
+  val pistiTotal = computedInputs.sumOf { it.pistiCount }
+  val aceTotal = computedInputs.sumOf { it.aceCount }
+  val jackTotal = computedInputs.sumOf { it.jackCount }
+  val specialDuplicates =
+    computedInputs.sumOf { if (it.hasSinek2) 1 else 0 } > 1
+  val karoDuplicates =
+    computedInputs.sumOf { if (it.hasKaro10) 1 else 0 } > 1
+  val mostDuplicates = computedInputs.sumOf { if (it.mostCards) 1 else 0 } > 1
+  // Pişti puanları hariç kart puanları toplamı doğru elde 16 olmalıdır (as 4 + vale 4 +
+  // sinek ikili 2 + karo onlu 3 + en çok kart 3; en çok kartta eşitlikte toplam 13 kalır).
+  val cardsPointsTotal =
+    computedInputs.sumOf { side ->
+      PistiEngine.scoreSide(side) - side.pistiCount * 10 - side.valePistiCount * 20
+    }
+  val warningMessages = buildList {
+    if (cardsTotal in 1..51 || (cardsTaken.values.any { it.isNotEmpty() } && cardsTotal != 52)) {
+      add(
+        stringResource(
+          R.string.pisti_warn_cards,
+          if (cardsTaken.values.any { it.isNotEmpty() }) cardsTotal else 0,
+        ),
+      )
+    }
+    if (aceTotal > 4 || jackTotal > 4) {
+      add(
+        stringResource(R.string.pisti_warn_ace_jack),
+      )
+    }
+    if (specialDuplicates || karoDuplicates || mostDuplicates) {
+      add(stringResource(R.string.pisti_warn_duplicate))
+    }
+    if (pistiTotal == 0 && sideCount == 2 && cardsPointsTotal != 16 &&
+      !(bothTaken && takenBySide[0] == takenBySide[1])) {
+      add(stringResource(R.string.pisti_warn_total, cardsPointsTotal))
+    }
+  }
+
+  Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    sidePlayers.forEachIndexed { sideIndex, side ->
+      val input = inputs[sideIndex]
+      val label =
+        if (teams) stringResource(GameDefinitions.teamLabelRes(sideIndex))
+        else side.first().fullName
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        StepperRow(stringResource(R.string.pisti_count), input.pistiCount) {
+          setSide(sideIndex, input.copy(pistiCount = it.coerceAtLeast(0)))
+        }
+        StepperRow(stringResource(R.string.pisti_vale), input.valePistiCount) {
+          setSide(sideIndex, input.copy(valePistiCount = it.coerceAtLeast(0)))
+        }
+        StepperRow(stringResource(R.string.pisti_aces), input.aceCount) {
+          setSide(sideIndex, input.copy(aceCount = it.coerceIn(0, 4)))
+        }
+        StepperRow(stringResource(R.string.pisti_jacks), input.jackCount) {
+          setSide(sideIndex, input.copy(jackCount = it.coerceIn(0, 4)))
+        }
+        CheckRow(stringResource(R.string.pisti_sinek2), input.hasSinek2) {
+          setSide(sideIndex, input.copy(hasSinek2 = it))
+        }
+        CheckRow(stringResource(R.string.pisti_karo10), input.hasKaro10) {
+          setSide(sideIndex, input.copy(hasKaro10 = it))
+        }
+        CheckRow(stringResource(R.string.pisti_most_cards), input.mostCards) {
+          setSide(sideIndex, input.copy(mostCards = it))
+        }
+        OutlinedTextField(
+          value = cardsTaken[sideIndex] ?: "",
+          onValueChange = { cardsTaken[sideIndex] = it.filter { c -> c.isDigit() } },
+          label = { Text(stringResource(R.string.pisti_cards_taken)) },
+          singleLine = true,
+          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+          modifier = Modifier.fillMaxWidth(),
+        )
+        if (resolvedMost != null) {
+          val thisSideMost = if (sideIndex == 0) resolvedMost.first else resolvedMost.second
+          Text(
+            stringResource(
+              R.string.pisti_most_cards_result,
+              stringResource(if (thisSideMost) R.string.pisti_yes else R.string.pisti_no),
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.SemiBold,
+          )
+        }
+        Text(
+          stringResource(R.string.pisti_side_score_format, PistiEngine.scoreSide(computedInputs[sideIndex])),
+          fontWeight = FontWeight.SemiBold,
+        )
+      }
+    }
+    if (warningMessages.isNotEmpty()) {
+      Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+          Text(
+            stringResource(R.string.pisti_warning_title),
+            color = MaterialTheme.colorScheme.error,
+            fontWeight = FontWeight.Bold,
+          )
+          warningMessages.forEach { Text(it) }
+        }
+      }
+    }
+    Button(
+      onClick = {
+        val scores = mutableMapOf<Long, Int>()
+        computedInputs.forEachIndexed { index, input ->
+          val score = PistiEngine.scoreSide(input)
+          sidePlayers[index].forEach { scores[it.id] = score }
+        }
+        val meta =
+          computedInputs.mapIndexed { index, compInput ->
+            "side$index=${compInput.pistiCount}:${compInput.valePistiCount}:${compInput.aceCount}:${compInput.jackCount}:" +
+              "${if (compInput.hasSinek2) 1 else 0}:${if (compInput.hasKaro10) 1 else 0}:${if (compInput.mostCards) 1 else 0}:" +
+              (compInput.cardsTaken?.let { "cards:$it" } ?: "cards:null")
+          }.joinToString(";")
+        viewModel.saveHand(scores, mapOf("sides" to meta))
+      },
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Icon(Icons.Filled.Check, contentDescription = null)
+      Text(stringResource(R.string.generic_save_hand), modifier = Modifier.padding(start = 8.dp))
+    }
+  }
+}
+
+@Composable
+private fun TavlaPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionSnapshot, roundIndex: Int) {
+  val players = snapshot.playersSeatOrder
+  val config = snapshot.config
+  // Kazanan preselect edilmez: önceki elin kazananının yanlışlıkla tekrar yazılmasını önler.
+  var winnerId by remember(roundIndex) { mutableStateOf<Long?>(null) }
+  var type by remember(roundIndex) { mutableStateOf(TavlaEngine.TYPE_NORMAL) }
+  var cube by remember(roundIndex) { mutableStateOf(1) }
+  val cubeOn = (config["cube"] ?: "on") == "on"
+  val katmerliOn = (config["katmerli"] ?: "on") == "on"
+  // Crawford: bir oyuncu hedefe 1 kala ilk kez ulaştığında sonraki elde küp kullanılamaz.
+  // O el oynanıp rakip kazanırsa küp geri döner (post-Crawford); meta'daki "crawford" işaretiyle izlenir.
+  val crawfordOn = (config["crawford"] ?: "on") == "on"
+  val target = if (config["endMode"] == "target") config["endValue"]?.toIntOrNull() ?: 0 else 0
+  val totalsNow = snapshot.totalsByPlayerId
+  val crawfordPlayed = snapshot.scoredRounds.any { it.meta["crawford"] == "1" }
+  // Çift maç puanında (iki taraf da hedefe 1 kala) küp ölüdür: tek elde maç biter,
+  // bu yüzden Crawford oynanmış olsa bile küp gösterilmez (USBGF dead cube kuralı).
+  val bothAtMatchPoint = target > 1 && totalsNow.values.count { it == target - 1 } >= 2
+  val crawfordActive =
+    crawfordOn && cubeOn && target > 1 &&
+      (bothAtMatchPoint || (!crawfordPlayed && totalsNow.values.any { it == target - 1 }))
+  val effectiveCube = if (crawfordActive) 1 else cube
+  val points = TavlaEngine.pointsFor(type, if (cubeOn) effectiveCube else 1)
+
+  Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Text(stringResource(R.string.tavla_winner_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+    PlayerChips(players, winnerId, null) { winnerId = it }
+    val typeOptions =
+      buildList {
+        add(TavlaEngine.TYPE_NORMAL to stringResource(R.string.tavla_type_normal))
+        add(TavlaEngine.TYPE_MARS to stringResource(R.string.tavla_type_mars))
+        if (katmerliOn) add(TavlaEngine.TYPE_KATMERLI to stringResource(R.string.tavla_type_katmerli))
+      }
+    OptionChips(stringResource(R.string.tavla_type_title), typeOptions, type) { type = it }
+    if (crawfordActive) {
+      Text(
+        stringResource(R.string.tavla_crawford_note),
+        color = MaterialTheme.colorScheme.primary,
+        fontWeight = FontWeight.SemiBold,
+      )
+    } else if (cubeOn) {
+      OptionChips(
+        title = stringResource(R.string.tavla_cube_title),
+        options = TavlaEngine.cubeValues.map { it.toString() to it.toString() },
+        selectedKey = cube.toString(),
+        onSelect = { cube = it.toIntOrNull() ?: 1 },
+      )
+    }
+    Text(stringResource(R.string.tavla_points_format, points), fontWeight = FontWeight.Bold)
+    Button(
+      onClick = {
+        val winner = winnerId ?: return@Button
+        val scores = players.associate { it.id to if (it.id == winner) points else 0 }
+        viewModel.saveHand(
+          scores,
+          buildMap {
+            put("winner", winner.toString())
+            put("type", type)
+            put("cube", effectiveCube.toString())
+            if (crawfordActive) put("crawford", "1")
+          },
+        )
+      },
+      enabled = winnerId != null,
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Icon(Icons.Filled.Check, contentDescription = null)
+      Text(stringResource(R.string.generic_save_hand), modifier = Modifier.padding(start = 8.dp))
+    }
+  }
+}
+
+/* ------------------------------- Ortak ------------------------------- */
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+internal fun PlayerChips(
+  players: List<Player>,
+  selectedId: Long?,
+  noneLabel: String?,
+  onSelect: (Long?) -> Unit,
+) {
+  androidx.compose.foundation.layout.FlowRow(
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    verticalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    if (noneLabel != null) {
+      ChipItem(label = noneLabel, selected = selectedId == null) { onSelect(null) }
+    }
+    players.forEach { player ->
+      ChipItem(label = player.fullName, selected = selectedId == player.id) { onSelect(player.id) }
+    }
+  }
+}
+
+@Composable
+private fun ChipItem(label: String, selected: Boolean, onClick: () -> Unit) {
+  Surface(
+    shape = RoundedCornerShape(50),
+    color =
+      if (selected) MaterialTheme.colorScheme.primaryContainer
+      else MaterialTheme.colorScheme.surfaceVariant,
+    modifier = Modifier.clickable(onClick = onClick),
+  ) {
+    Text(
+      label,
+      modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+      style = MaterialTheme.typography.labelLarge,
+      fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+      color =
+        if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+        else MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+  }
+}
+
+@Composable
+internal fun Stepper(value: Int, onChange: (Int) -> Unit) {
+  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    IconButton(onClick = { onChange(value - 1) }) { Text("−", style = MaterialTheme.typography.titleLarge) }
+    Text(value.toString(), modifier = Modifier.padding(horizontal = 4.dp), fontWeight = FontWeight.Bold)
+    IconButton(onClick = { onChange(value + 1) }) { Text("+", style = MaterialTheme.typography.titleLarge) }
+  }
+}
+
+@Composable
+private fun StepperRow(label: String, value: Int, onChange: (Int) -> Unit) {
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.SpaceBetween,
+  ) {
+    Text(label)
+    Stepper(value, onChange)
+  }
+}
+
+@Composable
+private fun CheckRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+  Row(
+    modifier = Modifier.fillMaxWidth().clickable { onChange(!checked) },
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Checkbox(checked = checked, onCheckedChange = onChange)
+    Text(label)
+  }
+}
+
+private fun <T> List<T>.toMutableStateListCompat(): MutableList<T> =
+  androidx.compose.runtime.mutableStateListOf<T>().apply { addAll(this@toMutableStateListCompat) }
+
+/* ------------------------------- Sonuç ------------------------------- */
+
+@Composable
+internal fun GenericResultContent(
+  snapshot: GenericSessionSnapshot,
+  kingMade: Boolean,
+  onHome: () -> Unit,
+  onRematch: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val type = snapshot.gameType
+  val config = snapshot.config
+  val totals = snapshot.totalsByPlayerId
+  val winners = GameDefinitions.winners(type, config, snapshot.playersSeatOrder.map { it.id }, totals)
+  val ranking = GameDefinitions.ranking(type, config, snapshot.playersSeatOrder.map { it.id }, totals)
+  val byId = snapshot.playersSeatOrder.associateBy { it.id }
+  val offset = startOffset(type, config)
+  val appContext = LocalContext.current
+
+  LazyColumn(
+    modifier = modifier.fillMaxSize(),
+    contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    item {
+      Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        Icon(
+          Icons.Filled.EmojiEvents,
+          contentDescription = null,
+          tint = MaterialTheme.colorScheme.primary,
+          modifier = Modifier.size(56.dp),
+        )
+        Text(
+          stringResource(R.string.kut_winner_title),
+          style = MaterialTheme.typography.headlineSmall,
+          fontWeight = FontWeight.Bold,
+        )
+        if (kingMade) {
+          Text(
+            stringResource(R.string.king_made_banner),
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+          )
+        }
+        if (type == GameType.KING) {
+          val balanced = totals.values.sum() == 0
+          Text(
+            stringResource(if (balanced) R.string.king_sum_zero_ok else R.string.king_sum_zero_warn),
+            color = if (balanced) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+            textAlign = TextAlign.Center,
+          )
+        }
+      }
+    }
+    items(ranking, key = { it }) { playerId ->
+      val player = byId[playerId] ?: return@items
+      val isWinner = playerId in winners
+      Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors =
+          androidx.compose.material3.CardDefaults.cardColors(
+            containerColor =
+              if (isWinner) MaterialTheme.colorScheme.primaryContainer
+              else MaterialTheme.colorScheme.surface,
+          ),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(16.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+          KutAvatar(player)
+          Text(
+            player.fullName,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+          )
+          if (isWinner) {
+            Icon(Icons.Filled.EmojiEvents, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+          }
+          if (type == GameType.KING) {
+            val total = (totals[playerId] ?: 0) + offset
+            Text(
+              stringResource(if (total >= 0) R.string.king_out else R.string.king_in),
+              style = MaterialTheme.typography.labelLarge,
+              fontWeight = FontWeight.Bold,
+              color = if (total >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+            )
+          }
+          Text(
+            ((totals[playerId] ?: 0) + offset).toString(),
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+          )
+        }
+      }
+    }
+    item {
+      Button(
+        onClick = { shareScoreSnapshot(appContext, snapshot) },
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Icon(Icons.Filled.Share, contentDescription = null)
+        Text(stringResource(R.string.share_score_title), modifier = Modifier.padding(start = 8.dp))
+      }
+    }
+    item {
+      Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedButton(onClick = onHome, modifier = Modifier.weight(1f)) {
+          Text(stringResource(R.string.generic_home_button))
+        }
+        Button(onClick = onRematch, modifier = Modifier.weight(1f)) {
+          Text(stringResource(R.string.generic_rematch))
+        }
+      }
+    }
+  }
+}

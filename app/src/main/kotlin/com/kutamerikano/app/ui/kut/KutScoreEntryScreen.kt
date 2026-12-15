@@ -1,0 +1,200 @@
+package com.kutamerikano.app.ui.kut
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kutamerikano.app.R
+import com.kutamerikano.app.games.kut.KutEngine
+import com.kutamerikano.app.games.kut.KutTask
+
+@Composable
+fun KutScoreEntryScreen(
+  viewModel: KutGameViewModel,
+  onBack: () -> Unit,
+  onSaved: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val state by viewModel.uiState.collectAsStateWithLifecycle()
+  val roundKey = state.sessionId to state.roundIndex
+  var texts by remember(roundKey) {
+    mutableStateOf(
+      state.players.associate { player ->
+        player.id to (state.scoresThisRound[player.id]?.toString() ?: "")
+      }
+    )
+  }
+  var showError by remember(roundKey) { mutableStateOf(false) }
+
+  val currentTask = state.currentTaskKey?.let { KutTask.byKey(it) }
+
+  Scaffold(
+    modifier = modifier,
+    topBar = { KutTopBar(title = stringResource(R.string.kut_score_entry_title), onBack = onBack) },
+    bottomBar = {
+      Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (showError) {
+          Text(
+            stringResource(R.string.kut_score_entry_error),
+            color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodyMedium,
+          )
+        }
+        Button(
+          onClick = {
+            val parsed =
+              state.players.mapNotNull { player ->
+                val value = KutEngine.evaluateScoreExpression(texts[player.id] ?: "")
+                value?.let { player.id to it }
+              }.toMap()
+            if (parsed.size == state.players.size) {
+              showError = false
+              viewModel.saveScores(parsed) { onSaved() }
+            } else {
+              showError = true
+            }
+          },
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Text(stringResource(R.string.common_save))
+        }
+      }
+    },
+  ) { innerPadding ->
+    LazyColumn(
+      modifier = Modifier.fillMaxSize().padding(innerPadding),
+      contentPadding = PaddingValues(16.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      item {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+          Text(
+            stringResource(R.string.kut_round_format, state.roundIndex, state.totalRounds),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary,
+          )
+          currentTask?.let {
+            Text(
+              stringResource(it.titleRes),
+              style = MaterialTheme.typography.titleLarge,
+              fontWeight = FontWeight.Bold,
+            )
+          }
+          Text(
+            stringResource(R.string.kut_score_entry_sub),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      }
+      items(state.players, key = { it.id }) { player ->
+        val text = texts[player.id] ?: ""
+        val evaluated = KutEngine.evaluateScoreExpression(text)
+        val penaltyPoints = state.penaltyPointsFor(player.id)
+        Card(modifier = Modifier.fillMaxWidth()) {
+          Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+              KutAvatar(player)
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  player.fullName,
+                  style = MaterialTheme.typography.bodyLarge,
+                  fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                  stringResource(R.string.kut_total_points) + ": ${state.totalFor(player.id)}",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+              OutlinedTextField(
+                value = text,
+                onValueChange = { newValue ->
+                  texts = texts + (player.id to newValue)
+                  showError = false
+                },
+                singleLine = true,
+                isError = text.isNotEmpty() && evaluated == null,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                modifier = Modifier.width(120.dp),
+              )
+            }
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              AssistChip(
+                onClick = {
+                  texts = texts + (player.id to "0")
+                  showError = false
+                },
+                label = { Text(stringResource(R.string.kut_finished_quick)) },
+              )
+              if (penaltyPoints > 0) {
+                BoxPenaltyChip(penaltyPoints)
+              }
+              if (text.isNotEmpty() && evaluated != null) {
+                Text(
+                  "= $evaluated",
+                  style = MaterialTheme.typography.bodyMedium,
+                  fontWeight = FontWeight.SemiBold,
+                  color = MaterialTheme.colorScheme.primary,
+                )
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun BoxPenaltyChip(points: Int) {
+  androidx.compose.foundation.layout.Box(
+    modifier =
+      Modifier.clip(RoundedCornerShape(50))
+        .background(MaterialTheme.colorScheme.errorContainer)
+        .padding(horizontal = 10.dp, vertical = 4.dp),
+  ) {
+    Text(
+      stringResource(R.string.kut_penalty_chip_format, points),
+      style = MaterialTheme.typography.labelSmall,
+      color = MaterialTheme.colorScheme.onErrorContainer,
+      fontWeight = FontWeight.Bold,
+    )
+  }
+}

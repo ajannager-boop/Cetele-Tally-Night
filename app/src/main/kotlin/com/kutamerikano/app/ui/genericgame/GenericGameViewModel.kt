@@ -1,0 +1,346 @@
+package com.kutamerikano.app.ui.genericgame
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.kutamerikano.app.core.data.CustomGameRepository
+import com.kutamerikano.app.core.data.GenericGameRepository
+import com.kutamerikano.app.core.data.GenericSessionSnapshot
+import com.kutamerikano.app.core.data.Player
+import com.kutamerikano.app.core.data.PlayerRepository
+import com.kutamerikano.app.core.model.GameDefinitions
+import com.kutamerikano.app.core.model.GameType
+import com.kutamerikano.app.games.king.KingEngine
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class GenericSetupUiState(
+  val players: List<Player> = emptyList(),
+  val selectedIds: List<Long> = emptyList(),
+  val config: Map<String, String> = emptyMap(),
+  val gameType: GameType? = null,
+  val customGameId: Long = 0,
+  val customGameName: String? = null,
+) {
+  val selectedPlayers: List<Player>
+    get() {
+      val byId = players.associateBy { it.id }
+      return selectedIds.mapNotNull { byId[it] }
+    }
+}
+
+data class GenericGameUiState(
+  val snapshot: GenericSessionSnapshot? = null,
+  val loading: Boolean = false,
+  val currentRoundId: Long? = null,
+  val finished: Boolean = false,
+  val kingMade: Boolean = false,
+) {
+  val roundIndex: Int get() = (snapshot?.rounds?.size ?: 0) + 1
+  val isFinished: Boolean get() = finished || snapshot?.finishedAt != null
+}
+
+/** Başlangıç puanı ofseti (yalnızca bilgi amaçlı gösterim + bitiş kontrolü). */
+fun startOffset(type: GameType, config: Map<String, String>): Int =
+  when (type) {
+    GameType.CUSTOM -> config["start"]?.toIntOrNull() ?: 0
+    GameType.OKEY_CLASSIC ->
+      if (config["endMode"] == "race") config["startPoints"]?.toIntOrNull() ?: 0 else 0
+    else -> 0
+  }
+
+class GenericGameViewModel(
+  private val playerRepository: PlayerRepository,
+  private val genericRepository: GenericGameRepository,
+  private val customGameRepository: CustomGameRepository,
+) : ViewModel() {
+
+  private val rawSetup = MutableStateFlow(GenericSetupUiState())
+  private val gameState = MutableStateFlow(GenericGameUiState())
+
+  val setupState: StateFlow<GenericSetupUiState> =
+    combine(playerRepository.players, rawSetup) { players, state ->
+        state.copy(
+          players = players,
+          selectedIds = state.selectedIds.filter { id -> players.any { it.id == id } },
+        )
+      }
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), GenericSetupUiState())
+
+  val uiState: StateFlow<GenericGameUiState> = gameState
+
+  /** Kurulum ekranı açılırken çağrılır; aynı oyun tekrar çağrılırsa mevcut seçim korunur. */
+  fun configure(type: GameType, customGameId: Long = 0) {
+    val current = rawSetup.value
+    if (current.gameType == type && current.customGameId == customGameId) return
+    viewModelScope.launch {
+      val base = GameDefinitions.defaultsFor(type).toMutableMap()
+      var customName: String? = null
+      if (type == GameType.CUSTOM && customGameId > 0) {
+        val custom = customGameRepository.getById(customGameId)
+        if (custom != null) {
+          base.putAll(custom.config)
+          customName = custom.name
+        }
+      }
+      rawSetup.value =
+        GenericSetupUiState(
+          players = current.players,
+          config = base,
+          gameType = type,
+          customGameId = customGameId,
+          customGameName = customName,
+        )
+    }
+  }
+
+  fun togglePlayer(playerId: Long, checked: Boolean) {
+    rawSetup.update { state ->
+      val selected =
+        if (checked) {
+          if (playerId in state.selectedIds) state.selectedIds else state.selectedIds + playerId
+        } else {
+          state.selectedIds - playerId
+        }
+      state.copy(selectedIds = selected)
+    }
+  }
+
+  fun setConfig(key: String, value: String) {
+    rawSetup.update { it.copy(config = it.config + (key to value)) }
+  }
+
+  suspend fun isDuplicate(firstName: String, lastName: String): Boolean =
+    playerRepository.isDuplicate(firstName, lastName)
+
+  fun addPlayerAndSelect(firstName: String, lastName: String) {
+    viewModelScope.launch {
+      val id = playerRepository.addPlayer(firstName, lastName)
+      togglePlayer(id, checked = true)
+    }
+  }
+
+  fun startGame(onStarted: () -> Unit) {
+    val setup = setupState.value
+    val type = setup.gameType ?: return
+    if (!GameDefinitions.playerCountValid(type, setup.config, setup.selectedPlayers.size)) return
+    viewModelScope.launch {
+      val config =
+        setup.config +
+          if (setup.customGameId > 0) mapOf("customGameId" to setup.customGameId.toString())
+          else emptyMap()
+      val (sessionId, _) =
+        genericRepository.createSession(type, setup.selectedPlayers, config)
+      gameState.value = GenericGameUiState(loading = true)
+      val snapshot = genericRepository.loadSnapshot(sessionId)
+      gameState.value = GenericGameUiState(snapshot = snapshot)
+      onStarted()
+    }
+  }
+
+  /** Oyun ekranı: belirli oturumu (varsa) ya da türün en güncel aktif oturumunu yükler. */
+  fun loadForGame(type: GameType, sessionId: Long = 0) {
+    val current = gameState.value.snapshot
+    if (current != null && current.gameType == type && current.finishedAt == null) {
+      if (sessionId == 0L || current.sessionId == sessionId) return
+    }
+    if (gameState.value.loading) return
+    viewModelScope.launch {
+      gameState.update { it.copy(loading = true) }
+      val snapshot =
+        if (sessionId > 0) genericRepository.loadSnapshot(sessionId)
+        else genericRepository.loadLatestActiveSnapshot(type)
+      gameState.value =
+        GenericGameUiState(
+          snapshot = snapshot,
+          finished = snapshot?.finishedAt != null,
+        )
+    }
+  }
+
+  private suspend fun ensureRound(snapshot: GenericSessionSnapshot, meta: Map<String, String>): Long {
+    val existing = gameState.value.currentRoundId
+    if (existing != null) {
+      genericRepository.updateRoundMeta(existing, meta)
+      return existing
+    }
+    // El içi ceza önceden tur açmış olabilir (skoruz son tur): o turu yeniden kullan.
+    // Aksi halde süreç ölümünden sonra yeni tur açılır, el sayısı kayar ve oyun erken biter.
+    val pendingRound = snapshot.rounds.maxByOrNull { it.roundIndex }
+      ?.takeIf { it.scoresByPlayerId.isEmpty() }
+    if (pendingRound != null) {
+      genericRepository.updateRoundMeta(pendingRound.roundId, meta)
+      gameState.update { it.copy(currentRoundId = pendingRound.roundId) }
+      return pendingRound.roundId
+    }
+    val roundIndex = snapshot.scoredRoundCount + 1
+    val fromDb = snapshot.rounds.firstOrNull { it.roundIndex == roundIndex }
+    if (fromDb != null) {
+      genericRepository.updateRoundMeta(fromDb.roundId, meta)
+      gameState.update { it.copy(currentRoundId = fromDb.roundId) }
+      return fromDb.roundId
+    }
+    val roundId = genericRepository.createRound(snapshot.sessionId, roundIndex, meta)
+    gameState.update { it.copy(currentRoundId = roundId) }
+    return roundId
+  }
+
+  fun addPenalty(playerId: Long, typeKey: String, label: String, points: Int) {
+    val snapshot = gameState.value.snapshot ?: return
+    val sessionPlayerId = snapshot.sessionPlayerIdByPlayerId[playerId] ?: return
+    viewModelScope.launch {
+      val roundId = ensureRound(snapshot, defaultRoundMeta(snapshot))
+      genericRepository.addPenalty(roundId, sessionPlayerId, typeKey, label, points)
+      reload()
+    }
+  }
+
+  fun deletePenalty(penaltyId: Long) {
+    viewModelScope.launch {
+      genericRepository.deletePenalty(penaltyId)
+      reload()
+    }
+  }
+
+  /** Eli kaydeder; bitiş koşulu sağlanırsa oyunu bitirir. */
+  fun saveHand(scores: Map<Long, Int>, meta: Map<String, String>) {
+    val snapshot = gameState.value.snapshot ?: return
+    viewModelScope.launch {
+      val wasKingMade = checkKingMade(snapshot.gameType, snapshot.config, meta)
+      // King-made kuralları:
+      // - "ignored" (yeni oyun varsayılanı): oyun biter, koz elinin puanları sayılmaz
+      //   (önceki toplamlar geçerlidir; King tek başına kazanan çıkar).
+      // - "counted": oyun biter, koz elinin puanları geçerlidir.
+      // - "celebrate" (eski kayıtlar): koz elindeki 10+ el sadece kutlanır, oyun 20'ye devam eder.
+      val kingMadeRule = snapshot.config["kingMadeRule"] ?: "celebrate"
+      val finishKingMade = wasKingMade && kingMadeRule != "celebrate"
+      val ignoreKingHand = wasKingMade && kingMadeRule == "ignored"
+      val roundId = ensureRound(snapshot, meta)
+      genericRepository.updateRoundMeta(roundId, meta)
+      if (!ignoreKingHand) {
+        genericRepository.saveScores(roundId, snapshot.sessionPlayerIdByPlayerId, scores)
+      }
+      gameState.update { it.copy(currentRoundId = null) }
+      val reloaded = genericRepository.loadSnapshot(snapshot.sessionId) ?: return@launch
+      val shouldFinish =
+        finishKingMade || shouldFinishAfterSave(reloaded)
+      if (shouldFinish) {
+        genericRepository.finishGame(reloaded.sessionId)
+        val finishedSnapshot = genericRepository.loadSnapshot(reloaded.sessionId)
+        gameState.value =
+          GenericGameUiState(
+            snapshot = finishedSnapshot,
+            finished = true,
+            kingMade = wasKingMade,
+          )
+      } else {
+        gameState.value = GenericGameUiState(snapshot = reloaded)
+      }
+    }
+  }
+
+  fun finishNow() {
+    val snapshot = gameState.value.snapshot ?: return
+    viewModelScope.launch {
+      genericRepository.finishGame(snapshot.sessionId)
+      val finishedSnapshot = genericRepository.loadSnapshot(snapshot.sessionId)
+      gameState.value = GenericGameUiState(snapshot = finishedSnapshot, finished = true)
+    }
+  }
+
+  /** Son kaydedilen eli geri alır (skorlar + o elin cezaları + tur kaydı silinir). */
+  fun undoLastHand() {
+    val snapshot = gameState.value.snapshot ?: return
+    val lastScored = snapshot.scoredRounds.maxByOrNull { it.roundIndex } ?: return
+    viewModelScope.launch {
+      genericRepository.deleteRound(lastScored.roundId)
+      gameState.update { it.copy(currentRoundId = null) }
+      reload()
+    }
+  }
+
+  fun rematch(onDone: () -> Unit) {
+    val snapshot = gameState.value.snapshot ?: return
+    viewModelScope.launch {
+      val (sessionId, _) =
+        genericRepository.createSession(
+          snapshot.gameType,
+          snapshot.playersSeatOrder,
+          snapshot.config,
+        )
+      val fresh = genericRepository.loadSnapshot(sessionId)
+      gameState.value = GenericGameUiState(snapshot = fresh)
+      onDone()
+    }
+  }
+
+  fun resetForNewGame() {
+    // Oyuncu seçimi korunur; farklı oyuna geçişte configure() sıfırlar.
+    gameState.value = GenericGameUiState()
+  }
+
+  private suspend fun reload() {
+    val sessionId = gameState.value.snapshot?.sessionId ?: return
+    val snapshot = genericRepository.loadSnapshot(sessionId) ?: return
+    gameState.update { it.copy(snapshot = snapshot, loading = false) }
+  }
+
+  private fun defaultRoundMeta(snapshot: GenericSessionSnapshot): Map<String, String> {
+    if (snapshot.gameType != GameType.KING) return emptyMap()
+    val def = KingEngine.buildSequence(snapshot.playersSeatOrder.size)
+      .getOrNull(snapshot.scoredRoundCount)
+    return if (def != null) mapOf("section" to def.section.key, "takerSeat" to def.takerSeat.toString())
+    else emptyMap()
+  }
+
+  private fun checkKingMade(type: GameType, config: Map<String, String>, meta: Map<String, String>): Boolean {
+    if (type != GameType.KING || meta["section"] != KingEngine.KOZ.key) return false
+    val threshold = config["threshold"]?.toIntOrNull() ?: 10
+    val counts =
+      meta["counts"].orEmpty().split(",").mapNotNull { part ->
+        val (id, count) = part.split(":").takeIf { it.size == 2 } ?: return@mapNotNull null
+        count.toIntOrNull()
+      }
+    return counts.any { it >= threshold }
+  }
+
+  private fun shouldFinishAfterSave(snapshot: GenericSessionSnapshot): Boolean {
+    val type = snapshot.gameType
+    val config = snapshot.config
+    if (type == GameType.KING) return snapshot.scoredRoundCount >= 20
+    val expected = GameDefinitions.expectedRounds(type, config)
+    if (expected > 0 && snapshot.scoredRoundCount >= expected) return true
+    val offset = startOffset(type, config)
+    val displayTotals = snapshot.totalsByPlayerId.mapValues { (_, v) -> v + offset }
+    if (GameDefinitions.targetReached(type, config, displayTotals)) {
+      // Hedef aynı elde birden çok oyuncu/takım tarafından aşıldıysa bir el daha oynanır.
+      return !isTiedAtTarget(type, config, snapshot)
+    }
+    if (type == GameType.OKEY_CLASSIC && config["endMode"] == "race") {
+      return displayTotals.values.any { it <= 0 }
+    }
+    return false
+  }
+
+  private fun isTiedAtTarget(
+    type: GameType,
+    config: Map<String, String>,
+    snapshot: GenericSessionSnapshot,
+  ): Boolean {
+    val target = GameDefinitions.targetPoints(type, config)
+    if (target <= 0) return false
+    val playerIds = snapshot.playersSeatOrder.map { it.id }
+    val values: Collection<Int> =
+      if (GameDefinitions.isTeams(type, config) && playerIds.size == 4) {
+        GameDefinitions.teamTotals(playerIds, snapshot.totalsByPlayerId).values
+      } else {
+        snapshot.totalsByPlayerId.values
+      }
+    val max = values.maxOrNull() ?: return false
+    return max >= target && values.count { it == max } > 1
+  }
+}
