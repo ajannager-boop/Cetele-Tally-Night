@@ -17,11 +17,10 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -35,12 +34,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kutamerikano.app.R
 import com.kutamerikano.app.games.kut.KutTask
+import com.kutamerikano.app.ui.design.BrandCard
 
 @Composable
 fun KutCustomSeriesCreateScreen(
@@ -53,7 +54,7 @@ fun KutCustomSeriesCreateScreen(
   var selectedKeys by remember { mutableStateOf<List<String>>(emptyList()) }
   val canSave = name.trim().isNotEmpty() && selectedKeys.isNotEmpty()
 
-  Scaffold(
+  Scaffold(containerColor = Color.Transparent, 
     modifier = modifier,
     topBar = { KutTopBar(title = stringResource(R.string.kut_custom_create_title), onBack = onBack) },
     bottomBar = {
@@ -147,7 +148,7 @@ fun KutCustomSeriesCreateScreen(
             )
             IconButton(onClick = { selectedKeys = selectedKeys - key }) {
               Icon(
-                Icons.Filled.Close,
+                Icons.Rounded.Close,
                 contentDescription = stringResource(R.string.common_delete),
                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
               )
@@ -166,7 +167,7 @@ fun KutCustomSeriesCreateScreen(
       }
       items(KutTask.regularTasks, key = { it.key }) { task ->
         val alreadySelected = task.key in selectedKeys
-        Card(modifier = Modifier.fillMaxWidth()) {
+        BrandCard(modifier = Modifier.fillMaxWidth()) {
           Row(
             modifier =
               Modifier.fillMaxWidth()
@@ -185,7 +186,7 @@ fun KutCustomSeriesCreateScreen(
                 else MaterialTheme.colorScheme.onSurface,
             )
             Icon(
-              if (alreadySelected) Icons.Filled.Check else Icons.Filled.Add,
+              if (alreadySelected) Icons.Rounded.Check else Icons.Rounded.Add,
               contentDescription = null,
               tint =
                 if (alreadySelected) MaterialTheme.colorScheme.primary

@@ -18,7 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
@@ -40,6 +40,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -72,7 +73,7 @@ fun GenericSetupScreen(
   val valid = GameDefinitions.playerCountValid(type, config, count)
   var showAdd by remember { mutableStateOf(false) }
 
-  Scaffold(
+  Scaffold(containerColor = Color.Transparent, 
     modifier = modifier,
     topBar = {
       KutTopBar(
@@ -117,7 +118,7 @@ fun GenericSetupScreen(
       }
       item {
         OutlinedButton(onClick = { showAdd = true }, modifier = Modifier.fillMaxWidth()) {
-          Icon(Icons.Filled.Add, contentDescription = null)
+          Icon(Icons.Rounded.Add, contentDescription = null)
           Text(stringResource(R.string.players_add), modifier = Modifier.padding(start = 8.dp))
         }
       }
@@ -263,8 +264,14 @@ internal fun OptionChips(
         Surface(
           shape = RoundedCornerShape(50),
           color =
-            if (selected) MaterialTheme.colorScheme.primaryContainer
-            else MaterialTheme.colorScheme.surfaceVariant,
+            if (selected) com.kutamerikano.app.ui.theme.BrandGold
+            else MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.9f),
+          border =
+            androidx.compose.foundation.BorderStroke(
+              1.dp,
+              if (selected) com.kutamerikano.app.ui.theme.BrandGold
+              else MaterialTheme.colorScheme.outlineVariant,
+            ),
           modifier = Modifier.clickable { onSelect(key) },
         ) {
           Text(
@@ -273,7 +280,7 @@ internal fun OptionChips(
             style = MaterialTheme.typography.labelLarge,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
             color =
-              if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+              if (selected) Color(0xFF2E1F00)
               else MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }

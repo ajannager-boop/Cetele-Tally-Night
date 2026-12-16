@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.net.Uri
@@ -26,14 +25,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -46,6 +44,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,6 +54,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -76,6 +76,7 @@ import com.kutamerikano.app.games.tavla.TavlaEngine
 import com.kutamerikano.app.ui.kut.KutAvatar
 import com.kutamerikano.app.util.shareScoreSnapshot
 import androidx.compose.ui.platform.LocalContext
+import com.kutamerikano.app.ui.design.BrandCard
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -92,10 +93,10 @@ fun GenericGameScreen(
 
   LaunchedEffect(gameType, sessionId) { viewModel.loadForGame(gameType, sessionId) }
 
-  Scaffold(
+  Scaffold(containerColor = Color.Transparent, 
     modifier = modifier,
     topBar = {
-      TopAppBar(
+      TopAppBar(colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent), 
         title = {
           Text(
             snapshot?.config?.get("name")?.takeIf { gameType == GameType.CUSTOM }
@@ -104,7 +105,7 @@ fun GenericGameScreen(
         },
         navigationIcon = {
           IconButton(onClick = onExitHome) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
+            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.common_back))
           }
         },
       )
@@ -203,7 +204,7 @@ private fun GenericActiveContent(
       }
     }
     item {
-      Card(modifier = Modifier.fillMaxWidth()) {
+      BrandCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           Text(
             stringResource(R.string.generic_totals_title),
@@ -286,7 +287,7 @@ private fun GenericActiveContent(
           onClick = { shareScoreSnapshot(appContext, snapshot) },
           modifier = Modifier.weight(1f),
         ) {
-          Icon(Icons.Filled.Share, contentDescription = null)
+          Icon(Icons.Rounded.Share, contentDescription = null)
           Text(stringResource(R.string.share_score_title), modifier = Modifier.padding(start = 8.dp))
         }
       }
@@ -501,7 +502,7 @@ private fun PenaltiesSection(
       ) {
         Text("${owner?.fullName ?: ""}: ${storedPenaltyLabel(penalty.typeKey, penalty.label)} ${penalty.points}")
         IconButton(onClick = { viewModel.deletePenalty(penalty.id) }) {
-          Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.common_delete))
+          Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.common_delete))
         }
       }
     }
@@ -579,7 +580,7 @@ private fun SimpleScorePanel(
       },
       modifier = Modifier.fillMaxWidth(),
     ) {
-      Icon(Icons.Filled.Check, contentDescription = null)
+      Icon(Icons.Rounded.Check, contentDescription = null)
       Text(stringResource(R.string.generic_save_hand), modifier = Modifier.padding(start = 8.dp))
     }
   }
@@ -642,7 +643,7 @@ private fun CustomScorePanel(viewModel: GenericGameViewModel, snapshot: GenericS
       },
       modifier = Modifier.fillMaxWidth(),
     ) {
-      Icon(Icons.Filled.Check, contentDescription = null)
+      Icon(Icons.Rounded.Check, contentDescription = null)
       Text(stringResource(R.string.generic_save_hand), modifier = Modifier.padding(start = 8.dp))
     }
   }
@@ -786,7 +787,7 @@ private fun Okey101Panel(viewModel: GenericGameViewModel, snapshot: GenericSessi
       },
       modifier = Modifier.fillMaxWidth(),
     ) {
-      Icon(Icons.Filled.Check, contentDescription = null)
+      Icon(Icons.Rounded.Check, contentDescription = null)
       Text(stringResource(R.string.generic_save_hand), modifier = Modifier.padding(start = 8.dp))
     }
   }
@@ -864,7 +865,7 @@ private fun ClassicOkeyPanel(viewModel: GenericGameViewModel, snapshot: GenericS
         )
       }
     }
-    Card(modifier = Modifier.fillMaxWidth()) {
+    BrandCard(modifier = Modifier.fillMaxWidth()) {
       Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         players.forEach { player ->
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -887,7 +888,7 @@ private fun ClassicOkeyPanel(viewModel: GenericGameViewModel, snapshot: GenericS
       },
       modifier = Modifier.fillMaxWidth(),
     ) {
-      Icon(Icons.Filled.Check, contentDescription = null)
+      Icon(Icons.Rounded.Check, contentDescription = null)
       Text(stringResource(R.string.generic_save_hand), modifier = Modifier.padding(start = 8.dp))
     }
   }
@@ -1033,7 +1034,7 @@ private fun KingPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionS
           },
           modifier = Modifier.fillMaxWidth(),
         ) {
-          Icon(Icons.Filled.Check, contentDescription = null)
+          Icon(Icons.Rounded.Check, contentDescription = null)
           Text(stringResource(R.string.generic_save_hand), modifier = Modifier.padding(start = 8.dp))
         }
       }
@@ -1067,7 +1068,7 @@ private fun KingPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionS
           enabled = selected != null,
           modifier = Modifier.fillMaxWidth(),
         ) {
-          Icon(Icons.Filled.Check, contentDescription = null)
+          Icon(Icons.Rounded.Check, contentDescription = null)
           Text(stringResource(R.string.generic_save_hand), modifier = Modifier.padding(start = 8.dp))
         }
       }
@@ -1105,7 +1106,7 @@ private fun KingPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionS
           enabled = twelfth != null && thirteenth != null,
           modifier = Modifier.fillMaxWidth(),
         ) {
-          Icon(Icons.Filled.Check, contentDescription = null)
+          Icon(Icons.Rounded.Check, contentDescription = null)
           Text(stringResource(R.string.generic_save_hand), modifier = Modifier.padding(start = 8.dp))
         }
       }
@@ -1266,7 +1267,7 @@ private fun BatakPanel(viewModel: GenericGameViewModel, snapshot: GenericSession
         color = MaterialTheme.colorScheme.error,
       )
     }
-    Card(modifier = Modifier.fillMaxWidth()) {
+    BrandCard(modifier = Modifier.fillMaxWidth()) {
       Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(stringResource(R.string.batak_preview_title), fontWeight = FontWeight.Bold)
         if (mode != BatakEngine.MODE_KOZ_MACA && bidderId != null) {
@@ -1313,7 +1314,7 @@ private fun BatakPanel(viewModel: GenericGameViewModel, snapshot: GenericSession
       enabled = mode == BatakEngine.MODE_KOZ_MACA || bidderId != null,
       modifier = Modifier.fillMaxWidth(),
     ) {
-      Icon(Icons.Filled.Check, contentDescription = null)
+      Icon(Icons.Rounded.Check, contentDescription = null)
       Text(stringResource(R.string.generic_save_hand), modifier = Modifier.padding(start = 8.dp))
     }
   }
@@ -1461,7 +1462,7 @@ private fun PistiPanel(viewModel: GenericGameViewModel, snapshot: GenericSession
       }
     }
     if (warningMessages.isNotEmpty()) {
-      Card(modifier = Modifier.fillMaxWidth()) {
+      BrandCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
           Text(
             stringResource(R.string.pisti_warning_title),
@@ -1489,7 +1490,7 @@ private fun PistiPanel(viewModel: GenericGameViewModel, snapshot: GenericSession
       },
       modifier = Modifier.fillMaxWidth(),
     ) {
-      Icon(Icons.Filled.Check, contentDescription = null)
+      Icon(Icons.Rounded.Check, contentDescription = null)
       Text(stringResource(R.string.generic_save_hand), modifier = Modifier.padding(start = 8.dp))
     }
   }
@@ -1562,7 +1563,7 @@ private fun TavlaPanel(viewModel: GenericGameViewModel, snapshot: GenericSession
       enabled = winnerId != null,
       modifier = Modifier.fillMaxWidth(),
     ) {
-      Icon(Icons.Filled.Check, contentDescription = null)
+      Icon(Icons.Rounded.Check, contentDescription = null)
       Text(stringResource(R.string.generic_save_hand), modifier = Modifier.padding(start = 8.dp))
     }
   }
@@ -1678,7 +1679,7 @@ internal fun GenericResultContent(
         verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         Icon(
-          Icons.Filled.EmojiEvents,
+          Icons.Rounded.EmojiEvents,
           contentDescription = null,
           tint = MaterialTheme.colorScheme.primary,
           modifier = Modifier.size(56.dp),
@@ -1709,7 +1710,7 @@ internal fun GenericResultContent(
     items(ranking, key = { it }) { playerId ->
       val player = byId[playerId] ?: return@items
       val isWinner = playerId in winners
-      Card(
+      BrandCard(
         modifier = Modifier.fillMaxWidth(),
         colors =
           androidx.compose.material3.CardDefaults.cardColors(
@@ -1731,7 +1732,7 @@ internal fun GenericResultContent(
             fontWeight = FontWeight.SemiBold,
           )
           if (isWinner) {
-            Icon(Icons.Filled.EmojiEvents, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
           }
           if (type == GameType.KING) {
             val total = (totals[playerId] ?: 0) + offset
@@ -1755,7 +1756,7 @@ internal fun GenericResultContent(
         onClick = { shareScoreSnapshot(appContext, snapshot) },
         modifier = Modifier.fillMaxWidth(),
       ) {
-        Icon(Icons.Filled.Share, contentDescription = null)
+        Icon(Icons.Rounded.Share, contentDescription = null)
         Text(stringResource(R.string.share_score_title), modifier = Modifier.padding(start = 8.dp))
       }
     }

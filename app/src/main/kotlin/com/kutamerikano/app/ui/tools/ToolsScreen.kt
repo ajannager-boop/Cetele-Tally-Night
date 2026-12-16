@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -22,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -30,10 +30,23 @@ import com.kutamerikano.app.ui.genericgame.OptionChips
 import com.kutamerikano.app.ui.kut.KutTopBar
 import kotlinx.coroutines.delay
 import kotlin.random.Random
+import com.kutamerikano.app.ui.design.BrandCard
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Casino
+import androidx.compose.material.icons.rounded.Toll
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.ui.draw.clip
 
 @Composable
 fun ToolsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
-  Scaffold(
+  Scaffold(containerColor = Color.Transparent, 
     modifier = modifier,
     topBar = { KutTopBar(title = stringResource(R.string.tools_title), onBack = onBack) },
   ) { innerPadding ->
@@ -51,11 +64,71 @@ fun ToolsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun SectionCard(title: String, content: @Composable () -> Unit) {
-  Card(modifier = Modifier.fillMaxWidth()) {
-    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-      Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+private fun SectionCard(
+  title: String,
+  icon: androidx.compose.ui.graphics.vector.ImageVector,
+  accent: Pair<Color, Color>,
+  content: @Composable () -> Unit,
+) {
+  BrandCard(modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      Row(
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        com.kutamerikano.app.ui.design.GradientBadge(colors = accent, size = 44.dp) {
+          androidx.compose.material3.Icon(
+            icon,
+            contentDescription = null,
+            tint = com.kutamerikano.app.ui.theme.BrandCream,
+            modifier = Modifier.size(24.dp),
+          )
+        }
+        Text(title, style = MaterialTheme.typography.titleLarge)
+      }
       content()
+    }
+  }
+}
+
+@Composable
+private fun DiceFace(value: Int) {
+  val pips =
+    when (value) {
+      1 -> listOf(4)
+      2 -> listOf(0, 8)
+      3 -> listOf(0, 4, 8)
+      4 -> listOf(0, 2, 6, 8)
+      5 -> listOf(0, 2, 4, 6, 8)
+      else -> listOf(0, 2, 3, 5, 6, 8)
+    }
+  Box(
+    modifier =
+      Modifier.size(56.dp)
+        .clip(RoundedCornerShape(14.dp))
+        .background(com.kutamerikano.app.ui.theme.BrandCream)
+        .border(1.dp, com.kutamerikano.app.ui.theme.BrandGold, RoundedCornerShape(14.dp))
+        .padding(9.dp)
+  ) {
+    Column(
+      modifier = Modifier.fillMaxSize(),
+      verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+      for (row in 0..2) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+          for (col in 0..2) {
+            val idx = row * 3 + col
+            Box(
+              modifier =
+                Modifier.size(9.dp)
+                  .clip(CircleShape)
+                  .background(
+                    if (idx in pips) com.kutamerikano.app.ui.theme.BrandTea else Color.Transparent
+                  )
+            )
+          }
+        }
+      }
     }
   }
 }
@@ -64,7 +137,7 @@ private fun SectionCard(title: String, content: @Composable () -> Unit) {
 private fun DiceSection() {
   var count by remember { mutableIntStateOf(2) }
   var results by remember { mutableStateOf<List<Int>>(emptyList()) }
-  SectionCard(stringResource(R.string.tools_dice_title)) {
+  SectionCard(stringResource(R.string.tools_dice_title), androidx.compose.material.icons.Icons.Rounded.Casino, Color(0xFF6E3B12) to Color(0xFFD98E4A)) {
     OptionChips(
       title = stringResource(R.string.tools_dice_count),
       options = (1..6).map { it.toString() to it.toString() },
@@ -72,12 +145,9 @@ private fun DiceSection() {
       onSelect = { count = it.toIntOrNull() ?: 2 },
     )
     if (results.isNotEmpty()) {
-      Text(
-        results.joinToString("  "),
-        style = MaterialTheme.typography.displaySmall,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.primary,
-      )
+      Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        results.forEach { DiceFace(it) }
+      }
     }
     Button(onClick = { results = List(count) { Random.nextInt(1, 7) } }, modifier = Modifier.fillMaxWidth()) {
       Text(stringResource(R.string.tools_roll))
@@ -88,14 +158,36 @@ private fun DiceSection() {
 @Composable
 private fun CoinSection() {
   var heads by remember { mutableStateOf<Boolean?>(null) }
-  SectionCard(stringResource(R.string.tools_coin_title)) {
+  SectionCard(stringResource(R.string.tools_coin_title), androidx.compose.material.icons.Icons.Rounded.Toll, Color(0xFF8F6B14) to com.kutamerikano.app.ui.theme.BrandGold) {
     heads?.let { isHeads ->
-      Text(
-        stringResource(if (isHeads) R.string.tools_coin_heads else R.string.tools_coin_tails),
-        style = MaterialTheme.typography.displaySmall,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.primary,
-      )
+      Row(
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+      ) {
+        Box(
+          modifier =
+            Modifier.size(64.dp)
+              .clip(CircleShape)
+              .background(
+                androidx.compose.ui.graphics.Brush.linearGradient(
+                  listOf(Color(0xFF8F6B14), com.kutamerikano.app.ui.theme.BrandGold)
+                )
+              )
+              .border(2.dp, Color(0xFF8F6B14), CircleShape),
+          contentAlignment = androidx.compose.ui.Alignment.Center,
+        ) {
+          Text(
+            "₺",
+            style = MaterialTheme.typography.headlineMedium,
+            color = Color(0xFF2E1F00),
+          )
+        }
+        Text(
+          stringResource(if (isHeads) R.string.tools_coin_heads else R.string.tools_coin_tails),
+          style = MaterialTheme.typography.displaySmall,
+          color = MaterialTheme.colorScheme.primary,
+        )
+      }
     }
     Button(onClick = { heads = Random.nextBoolean() }, modifier = Modifier.fillMaxWidth()) {
       Text(stringResource(R.string.tools_coin_flip))
@@ -117,7 +209,7 @@ private fun TimerSection() {
   }
   val mm = remaining / 60
   val ss = remaining % 60
-  SectionCard(stringResource(R.string.tools_timer_title)) {
+  SectionCard(stringResource(R.string.tools_timer_title), androidx.compose.material.icons.Icons.Rounded.Timer, Color(0xFF0E5A6E) to Color(0xFF1B9AAA)) {
     OptionChips(
       title = stringResource(R.string.tools_timer_title),
       options = listOf(1, 5, 10, 15, 30).map { it.toString() to stringResource(R.string.tools_timer_minutes_format, it) },
@@ -160,7 +252,7 @@ private fun NamePickerSection() {
   var input by remember { mutableStateOf("") }
   var picked by remember { mutableStateOf<String?>(null) }
   var error by remember { mutableStateOf(false) }
-  SectionCard(stringResource(R.string.tools_name_title)) {
+  SectionCard(stringResource(R.string.tools_name_title), androidx.compose.material.icons.Icons.Rounded.Shuffle, com.kutamerikano.app.ui.theme.BrandTea to com.kutamerikano.app.ui.theme.BrandTeaLight) {
     OutlinedTextField(
       value = input,
       onValueChange = { input = it },
@@ -194,5 +286,13 @@ private fun NamePickerSection() {
     ) {
       Text(stringResource(R.string.tools_name_pick))
     }
+  }
+}
+
+@androidx.compose.ui.tooling.preview.Preview(name = "Tools dark", widthDp = 390, heightDp = 844, showBackground = true)
+@Composable
+private fun ToolsPreview() {
+  com.kutamerikano.app.ui.theme.KutAppTheme(darkTheme = true) {
+    com.kutamerikano.app.ui.design.BrandBackground { ToolsScreen(onBack = {}) }
   }
 }

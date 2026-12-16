@@ -1,51 +1,62 @@
 package com.kutamerikano.app.ui.home
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Handyman
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Leaderboard
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kutamerikano.app.Games
 import com.kutamerikano.app.GenericGame
@@ -56,16 +67,25 @@ import com.kutamerikano.app.R
 import com.kutamerikano.app.Settings
 import com.kutamerikano.app.Statistics
 import com.kutamerikano.app.Tools
-import androidx.compose.material.icons.filled.Build
 import com.kutamerikano.app.core.data.GenericGameRepository
 import com.kutamerikano.app.core.data.KutGameRepository
 import com.kutamerikano.app.core.data.PlayerRepository
 import com.kutamerikano.app.core.model.GameType
+import com.kutamerikano.app.ui.design.BrandBackground
+import com.kutamerikano.app.ui.design.GameGlyph
+import com.kutamerikano.app.ui.design.GradientBadge
+import com.kutamerikano.app.ui.design.drawTallyMarks
+import com.kutamerikano.app.ui.design.gameAccent
+import com.kutamerikano.app.ui.theme.BrandCream
+import com.kutamerikano.app.ui.theme.BrandDeepGreen
+import com.kutamerikano.app.ui.theme.BrandGold
+import com.kutamerikano.app.ui.theme.BrandGreen
+import com.kutamerikano.app.ui.theme.BrandTea
+import com.kutamerikano.app.ui.theme.BrandTeaLight
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 class HomeViewModel(
   repository: PlayerRepository,
@@ -87,7 +107,7 @@ class HomeViewModel(
   }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+
 @Composable
 fun HomeScreen(
   repository: PlayerRepository,
@@ -99,95 +119,24 @@ fun HomeScreen(
 ) {
   val playerCount by viewModel.playerCount.collectAsStateWithLifecycle()
   val activeGames by viewModel.activeGames.collectAsStateWithLifecycle()
-  var deleteTarget by androidx.compose.runtime.remember {
-    androidx.compose.runtime.mutableStateOf<com.kutamerikano.app.core.data.ActiveGameSummary?>(null)
+  var deleteTarget by remember {
+    mutableStateOf<com.kutamerikano.app.core.data.ActiveGameSummary?>(null)
   }
 
-  Scaffold(
-    modifier = modifier,
-    topBar = {
-      TopAppBar(
-        title = {
-          Text(
-            text = stringResource(R.string.app_name),
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-          )
-        },
-        actions = {
-          IconButton(onClick = { onNavigate(Settings) }) {
-            Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.home_settings))
-          }
-        },
-      )
-    }
-  ) { innerPadding ->
+  BrandBackground(modifier = modifier) {
     LazyColumn(
-      modifier = Modifier.fillMaxSize().padding(innerPadding),
-      contentPadding = PaddingValues(16.dp),
-      verticalArrangement = Arrangement.spacedBy(12.dp),
+      modifier = Modifier.fillMaxSize(),
+      contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 56.dp, bottom = 28.dp),
+      verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-      item {
-        Card(
-          onClick = { onNavigate(Games) },
-          modifier = Modifier.fillMaxWidth(),
-        ) {
-          Box(
-            modifier =
-              Modifier.fillMaxWidth()
-                .background(
-                  androidx.compose.ui.graphics.Brush.horizontalGradient(
-                    listOf(
-                      androidx.compose.ui.graphics.Color(0xFF0C6B4F),
-                      androidx.compose.ui.graphics.Color(0xFF12805F),
-                      androidx.compose.ui.graphics.Color(0xFF0B3D2E),
-                    )
-                  )
-                )
-          ) {
-            Row(
-              modifier = Modifier.padding(20.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-              Box(
-                modifier =
-                  Modifier.size(56.dp)
-                    .clip(CircleShape)
-                    .background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.18f)),
-                contentAlignment = Alignment.Center,
-              ) {
-                Icon(
-                  Icons.Filled.PlayArrow,
-                  contentDescription = null,
-                  tint = androidx.compose.ui.graphics.Color.White,
-                  modifier = Modifier.size(32.dp),
-                )
-              }
-              Column {
-                Text(
-                  stringResource(R.string.home_new_game),
-                  style = MaterialTheme.typography.headlineSmall,
-                  fontWeight = FontWeight.Bold,
-                  color = androidx.compose.ui.graphics.Color.White,
-                )
-                Text(
-                  stringResource(R.string.home_new_game_sub),
-                  style = MaterialTheme.typography.bodyMedium,
-                  color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f),
-                )
-              }
-            }
-          }
-        }
-      }
+      item { HomeHeader(onSettings = { onNavigate(Settings) }) }
+      item { NewGameHero(onClick = { onNavigate(Games) }) }
 
       if (activeGames.isNotEmpty()) {
         item {
-          Text(
-            stringResource(R.string.home_active_games),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
+          SectionTitle(
+            icon = Icons.Rounded.PlayArrow,
+            text = stringResource(R.string.home_active_games),
           )
         }
         items(activeGames, key = { it.sessionId }) { game ->
@@ -206,57 +155,55 @@ fun HomeScreen(
       }
 
       item {
-        HomeNavCard(
-          icon = Icons.Filled.Person,
-          containerColor = MaterialTheme.colorScheme.primaryContainer,
-          title = stringResource(R.string.home_players),
-          subtitle = pluralStringResource(R.plurals.players_registered, playerCount, playerCount),
-          onClick = { onNavigate(Players) },
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+          HomeNavCard(
+            modifier = Modifier.weight(1f),
+            icon = Icons.Rounded.Groups,
+            accent = BrandGreen to Color(0xFF12A150),
+            title = stringResource(R.string.home_players),
+            subtitle = pluralStringResource(R.plurals.players_registered, playerCount, playerCount),
+            onClick = { onNavigate(Players) },
+          )
+          HomeNavCard(
+            modifier = Modifier.weight(1f),
+            icon = Icons.Rounded.History,
+            accent = BrandTea to BrandTeaLight,
+            title = stringResource(R.string.home_history),
+            subtitle = stringResource(R.string.home_history_sub),
+            onClick = { onNavigate(History) },
+          )
+        }
       }
       item {
-        HomeNavCard(
-          icon = Icons.Filled.History,
-          containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-          title = stringResource(R.string.home_history),
-          subtitle = stringResource(R.string.home_history_sub),
-          onClick = { onNavigate(History) },
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+          HomeNavCard(
+            modifier = Modifier.weight(1f),
+            icon = Icons.Rounded.Leaderboard,
+            accent = Color(0xFF8F6B14) to BrandGold,
+            title = stringResource(R.string.home_statistics),
+            subtitle = stringResource(R.string.home_statistics_sub),
+            onClick = { onNavigate(Statistics) },
+          )
+          HomeNavCard(
+            modifier = Modifier.weight(1f),
+            icon = Icons.Rounded.Handyman,
+            accent = Color(0xFF0E5A6E) to Color(0xFF1B9AAA),
+            title = stringResource(R.string.tools_title),
+            subtitle = stringResource(R.string.tools_subtitle),
+            onClick = { onNavigate(Tools) },
+          )
+        }
       }
       item {
-        HomeNavCard(
-          icon = Icons.Filled.BarChart,
-          containerColor = MaterialTheme.colorScheme.secondaryContainer,
-          title = stringResource(R.string.home_statistics),
-          subtitle = stringResource(R.string.home_statistics_sub),
-          onClick = { onNavigate(Statistics) },
-        )
+        HomeSettingsRow(onClick = { onNavigate(Settings) })
       }
-      item {
-        HomeNavCard(
-          icon = Icons.Filled.Build,
-          containerColor = MaterialTheme.colorScheme.surfaceVariant,
-          title = stringResource(R.string.tools_title),
-          subtitle = stringResource(R.string.tools_subtitle),
-          onClick = { onNavigate(Tools) },
-        )
-      }
-      item {
-        HomeNavCard(
-          icon = Icons.Filled.Settings,
-          containerColor = MaterialTheme.colorScheme.surfaceVariant,
-          title = stringResource(R.string.home_settings),
-          subtitle = stringResource(R.string.home_settings_sub),
-          onClick = { onNavigate(Settings) },
-        )
-      }
-
       item {
         Text(
           text = stringResource(R.string.home_footer),
-          modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+          modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
           style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+          textAlign = TextAlign.Center,
         )
       }
     }
@@ -287,45 +234,230 @@ fun HomeScreen(
 }
 
 @Composable
+private fun HomeHeader(onSettings: () -> Unit) {
+  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    Box(
+      modifier =
+        Modifier.size(62.dp)
+          .clip(RoundedCornerShape(20.dp))
+          .background(Brush.linearGradient(listOf(BrandDeepGreen, BrandGreen)))
+          .border(1.dp, BrandGold.copy(alpha = 0.35f), RoundedCornerShape(20.dp)),
+      contentAlignment = Alignment.Center,
+    ) {
+      Image(
+        painter = painterResource(R.drawable.ic_launcher_foreground),
+        contentDescription = null,
+        modifier = Modifier.size(56.dp),
+      )
+    }
+    Column(modifier = Modifier.weight(1f)) {
+      Text(
+        text = "Çetele",
+        style = MaterialTheme.typography.displaySmall,
+        color = MaterialTheme.colorScheme.onBackground,
+      )
+      Text(
+        text = stringResource(R.string.home_tagline),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
+    Box(
+      modifier =
+        Modifier.size(46.dp)
+          .clip(CircleShape)
+          .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.85f))
+          .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+      contentAlignment = Alignment.Center,
+    ) {
+      IconButton(onClick = onSettings) {
+        Icon(
+          Icons.Rounded.Settings,
+          contentDescription = stringResource(R.string.home_settings),
+          tint = MaterialTheme.colorScheme.onSurface,
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun NewGameHero(onClick: () -> Unit) {
+  Card(
+    onClick = onClick,
+    modifier = Modifier.fillMaxWidth(),
+    shape = RoundedCornerShape(30.dp),
+    colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+  ) {
+    Box(
+      modifier =
+        Modifier.fillMaxWidth()
+          .background(
+            Brush.linearGradient(
+              listOf(Color(0xFF0B4A24), BrandGreen, Color(0xFF0E7A3E))
+            )
+          )
+          .border(1.dp, BrandGold.copy(alpha = 0.30f), RoundedCornerShape(30.dp))
+    ) {
+      Canvas(Modifier.matchParentSize()) {
+        drawCircle(
+          brush =
+            Brush.radialGradient(
+              listOf(BrandGold.copy(alpha = 0.35f), Color.Transparent),
+              center = Offset(size.width * 0.92f, size.height * 0.1f),
+              radius = size.width * 0.55f,
+            ),
+          radius = size.width * 0.55f,
+          center = Offset(size.width * 0.92f, size.height * 0.1f),
+        )
+        drawTallyMarks(
+          origin = Offset(size.width * 0.58f, size.height * 0.58f),
+          scale = 0.55f,
+          color = BrandCream.copy(alpha = 0.10f),
+        )
+      }
+      Row(
+        modifier = Modifier.padding(start = 22.dp, end = 10.dp, top = 20.dp, bottom = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          Text(
+            stringResource(R.string.home_new_game),
+            style = MaterialTheme.typography.headlineLarge,
+            color = BrandCream,
+          )
+          Text(
+            stringResource(R.string.home_new_game_sub),
+            style = MaterialTheme.typography.bodyMedium,
+            color = BrandCream.copy(alpha = 0.85f),
+          )
+          Spacer(Modifier.size(6.dp))
+          Row(
+            modifier =
+              Modifier.clip(RoundedCornerShape(50))
+                .background(BrandGold)
+                .padding(horizontal = 16.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            Icon(
+              Icons.Rounded.PlayArrow,
+              contentDescription = null,
+              tint = Color(0xFF2E1F00),
+              modifier = Modifier.size(18.dp),
+            )
+            Text(
+              stringResource(R.string.home_new_game),
+              style = MaterialTheme.typography.labelLarge,
+              color = Color(0xFF2E1F00),
+            )
+          }
+        }
+        Image(
+          painter = painterResource(R.drawable.ic_launcher_foreground),
+          contentDescription = null,
+          modifier = Modifier.size(118.dp),
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun SectionTitle(icon: ImageVector, text: String) {
+  Row(
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    modifier = Modifier.padding(top = 4.dp),
+  ) {
+    Icon(icon, contentDescription = null, tint = BrandGold, modifier = Modifier.size(20.dp))
+    Text(text, style = MaterialTheme.typography.titleLarge)
+  }
+}
+
+@Composable
 private fun HomeNavCard(
   icon: ImageVector,
+  accent: Pair<Color, Color>,
   title: String,
   subtitle: String,
   onClick: () -> Unit,
-  containerColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.primaryContainer,
+  modifier: Modifier = Modifier,
 ) {
-  Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+  Card(
+    onClick = onClick,
+    modifier = modifier.height(148.dp),
+    shape = RoundedCornerShape(26.dp),
+    colors =
+      CardDefaults.cardColors(
+        containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f)
+      ),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+  ) {
+    Column(
+      modifier = Modifier.fillMaxSize().padding(16.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      GradientBadge(colors = accent, size = 48.dp) {
+        Icon(icon, contentDescription = null, tint = BrandCream, modifier = Modifier.size(26.dp))
+      }
+      Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        Text(
+          subtitle,
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          maxLines = 2,
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun HomeSettingsRow(onClick: () -> Unit) {
+  Card(
+    onClick = onClick,
+    modifier = Modifier.fillMaxWidth(),
+    shape = RoundedCornerShape(26.dp),
+    colors =
+      CardDefaults.cardColors(
+        containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f)
+      ),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+  ) {
     Row(
       modifier = Modifier.padding(16.dp),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(16.dp),
+      horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-      Box(
-        modifier =
-          Modifier.size(48.dp)
-            .clip(CircleShape)
-            .background(containerColor),
-        contentAlignment = Alignment.Center,
-      ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
+      GradientBadge(colors = Color(0xFF37474F) to Color(0xFF78909C), size = 48.dp) {
+        Icon(
+          Icons.Rounded.Settings,
+          contentDescription = null,
+          tint = BrandCream,
+          modifier = Modifier.size(26.dp),
+        )
       }
       Column(modifier = Modifier.weight(1f)) {
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text(stringResource(R.string.home_settings), style = MaterialTheme.typography.titleMedium)
         Text(
-          subtitle,
-          style = MaterialTheme.typography.bodyMedium,
+          stringResource(R.string.home_settings_sub),
+          style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
       Icon(
-        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+        Icons.AutoMirrored.Rounded.KeyboardArrowRight,
         contentDescription = null,
         tint = MaterialTheme.colorScheme.onSurfaceVariant,
       )
     }
   }
 }
-
 
 @Composable
 private fun ActiveGameCard(
@@ -340,51 +472,110 @@ private fun ActiveGameCard(
     } else {
       stringResource(game.gameType.titleRes)
     }
-  val dateText = androidx.compose.runtime.remember(game.createdAt) {
+  val dateText = remember(game.createdAt) {
     java.text.DateFormat.getDateTimeInstance(
       java.text.DateFormat.MEDIUM,
       java.text.DateFormat.SHORT,
       java.util.Locale.getDefault(),
     ).format(java.util.Date(game.createdAt))
   }
-  Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+  Card(
+    onClick = onClick,
+    modifier = Modifier.fillMaxWidth(),
+    shape = RoundedCornerShape(26.dp),
+    colors =
+      CardDefaults.cardColors(
+        containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f)
+      ),
+    border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.35f)),
+    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+  ) {
     Row(
-      modifier = Modifier.padding(12.dp),
+      modifier = Modifier.padding(14.dp),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(12.dp),
+      horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-      Box(
-        modifier =
-          Modifier.size(48.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.secondaryContainer),
-        contentAlignment = Alignment.Center,
-      ) {
-        Icon(
-          Icons.Filled.PlayArrow,
-          contentDescription = null,
-          tint = MaterialTheme.colorScheme.onSecondaryContainer,
-        )
+      GradientBadge(colors = gameAccent(game.gameType), size = 54.dp) {
+        GameGlyph(game.gameType, modifier = Modifier.size(34.dp))
       }
-      Column(modifier = Modifier.weight(1f)) {
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+      Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
         Text(
           game.playersSeatOrder.joinToString(", ") { it.fullName },
           style = MaterialTheme.typography.bodyMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
+          maxLines = 1,
         )
         Text(
           "$dateText · ${stringResource(R.string.generic_hand_format, game.roundCount)}",
           style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          color = BrandGold,
         )
       }
       IconButton(onClick = onDelete) {
         Icon(
-          Icons.Filled.Delete,
+          Icons.Rounded.Delete,
           contentDescription = stringResource(R.string.common_delete),
           tint = MaterialTheme.colorScheme.error,
         )
+      }
+    }
+  }
+}
+
+@androidx.compose.ui.tooling.preview.Preview(
+  name = "Home dark",
+  widthDp = 390,
+  heightDp = 844,
+  showBackground = true,
+)
+@Composable
+private fun HomePreview() {
+  com.kutamerikano.app.ui.theme.KutAppTheme(darkTheme = true) {
+    BrandBackground {
+      Column(
+        modifier = Modifier.fillMaxSize().padding(start = 20.dp, end = 20.dp, top = 56.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+      ) {
+        HomeHeader(onSettings = {})
+        NewGameHero(onClick = {})
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+          HomeNavCard(
+            modifier = Modifier.weight(1f),
+            icon = Icons.Rounded.Groups,
+            accent = BrandGreen to Color(0xFF12A150),
+            title = "Oyuncular",
+            subtitle = "4 oyuncu kayıtlı",
+            onClick = {},
+          )
+          HomeNavCard(
+            modifier = Modifier.weight(1f),
+            icon = Icons.Rounded.History,
+            accent = BrandTea to BrandTeaLight,
+            title = "Oyun Geçmişi",
+            subtitle = "Tamamlanan oyunlar",
+            onClick = {},
+          )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+          HomeNavCard(
+            modifier = Modifier.weight(1f),
+            icon = Icons.Rounded.Leaderboard,
+            accent = Color(0xFF8F6B14) to BrandGold,
+            title = "İstatistikler",
+            subtitle = "Oyuncu ve oyun istatistikleri",
+            onClick = {},
+          )
+          HomeNavCard(
+            modifier = Modifier.weight(1f),
+            icon = Icons.Rounded.Handyman,
+            accent = Color(0xFF0E5A6E) to Color(0xFF1B9AAA),
+            title = "Araçlar",
+            subtitle = "Zar, yazı-tura, sayaç ve isim kurası",
+            onClick = {},
+          )
+        }
+        HomeSettingsRow(onClick = {})
       }
     }
   }

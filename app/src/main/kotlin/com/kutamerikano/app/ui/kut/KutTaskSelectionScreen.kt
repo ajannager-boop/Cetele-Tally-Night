@@ -15,7 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -75,7 +76,7 @@ fun KutTaskSelectionScreen(
       (arabitiesDone || state.roundIndex >= state.totalRounds) &&
       !state.isFinalRound
 
-  Scaffold(
+  Scaffold(containerColor = Color.Transparent, 
     modifier = modifier,
     topBar = { KutTopBar(title = stringResource(R.string.kut_task_selection_title), onBack = onBack) },
   ) { innerPadding ->
@@ -209,7 +210,7 @@ private fun KutTaskRow(
         contentAlignment = Alignment.Center,
       ) {
         Icon(
-          Icons.Filled.Lock,
+          Icons.Rounded.Lock,
           contentDescription = null,
           tint = MaterialTheme.colorScheme.onSurfaceVariant,
           modifier = Modifier.size(18.dp),

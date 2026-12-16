@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -19,12 +18,21 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kutamerikano.app.R
 import com.kutamerikano.app.core.model.GameType
 import com.kutamerikano.app.ui.kut.KutTopBar
+import com.kutamerikano.app.ui.design.BrandCard
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material3.Icon
+import androidx.compose.ui.Alignment
 
 private fun guideBodyRes(type: GameType): Int =
   when (type) {
@@ -51,7 +59,7 @@ fun GuideScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
       GameType.PISTI,
       GameType.TAVLA,
     )
-  Scaffold(
+  Scaffold(containerColor = Color.Transparent, 
     modifier = modifier,
     topBar = { KutTopBar(title = stringResource(R.string.guide_title), onBack = onBack) },
   ) { innerPadding ->
@@ -61,17 +69,37 @@ fun GuideScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       items(types, key = { it.name }) { type ->
-        Card(
+        BrandCard(
           modifier = Modifier.fillMaxWidth().clickable {
             expanded = if (expanded == type) null else type
           }
         ) {
           Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-              stringResource(type.titleRes),
-              style = MaterialTheme.typography.titleMedium,
-              fontWeight = FontWeight.Bold,
-            )
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+              com.kutamerikano.app.ui.design.GradientBadge(
+                colors = com.kutamerikano.app.ui.design.gameAccent(type),
+                size = 52.dp,
+              ) {
+                com.kutamerikano.app.ui.design.GameGlyph(
+                  type,
+                  modifier = Modifier.size(34.dp),
+                )
+              }
+              Text(
+                stringResource(type.titleRes),
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.weight(1f),
+              )
+              Icon(
+                if (expanded == type) Icons.Rounded.KeyboardArrowUp
+                else Icons.Rounded.KeyboardArrowDown,
+                contentDescription = null,
+                tint = com.kutamerikano.app.ui.theme.BrandGold,
+              )
+            }
             if (expanded == type) {
               Text(stringResource(guideBodyRes(type)), style = MaterialTheme.typography.bodyMedium)
             }
@@ -79,5 +107,13 @@ fun GuideScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         }
       }
     }
+  }
+}
+
+@androidx.compose.ui.tooling.preview.Preview(name = "Guide dark", widthDp = 390, heightDp = 844, showBackground = true)
+@Composable
+private fun GuidePreview() {
+  com.kutamerikano.app.ui.theme.KutAppTheme(darkTheme = true) {
+    com.kutamerikano.app.ui.design.BrandBackground { GuideScreen(onBack = {}) }
   }
 }

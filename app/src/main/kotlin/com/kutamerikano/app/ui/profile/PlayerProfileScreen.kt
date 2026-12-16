@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -22,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -32,6 +32,7 @@ import com.kutamerikano.app.core.data.PlayerRepository
 import com.kutamerikano.app.core.model.GameDefinitions
 import com.kutamerikano.app.ui.kut.KutAvatar
 import com.kutamerikano.app.ui.kut.KutTopBar
+import com.kutamerikano.app.ui.design.BrandCard
 
 @Composable
 fun PlayerProfileScreen(
@@ -67,7 +68,7 @@ fun PlayerProfileScreen(
     }
   }
 
-  Scaffold(
+  Scaffold(containerColor = Color.Transparent, 
     modifier = modifier,
     topBar = { KutTopBar(title = stringResource(R.string.player_profile_title), onBack = onBack) },
   ) { innerPadding ->
@@ -77,14 +78,13 @@ fun PlayerProfileScreen(
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       item {
-        Card(modifier = Modifier.fillMaxWidth()) {
+        BrandCard(modifier = Modifier.fillMaxWidth()) {
           Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-              player?.let { KutAvatar(it, sizeDp = 56) }
+              player?.let { KutAvatar(it, sizeDp = 68) }
               Text(
                 player?.fullName ?: "-",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.headlineSmall,
               )
             }
             Text(stringResource(R.string.profile_games_format, myGames.size))
@@ -104,7 +104,7 @@ fun PlayerProfileScreen(
           )
         }
         items(h2h.entries.sortedByDescending { it.value.first + it.value.second }, key = { it.key }) { (opponentId, record) ->
-          Card(modifier = Modifier.fillMaxWidth()) {
+          BrandCard(modifier = Modifier.fillMaxWidth()) {
             Row(
               modifier = Modifier.fillMaxWidth().padding(12.dp),
               horizontalArrangement = Arrangement.SpaceBetween,

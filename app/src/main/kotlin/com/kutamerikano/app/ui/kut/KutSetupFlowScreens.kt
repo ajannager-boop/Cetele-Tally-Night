@@ -18,15 +18,14 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -55,6 +55,7 @@ import com.kutamerikano.app.games.kut.KutMode
 import com.kutamerikano.app.games.kut.KutSeries
 import com.kutamerikano.app.games.kut.KutSeriesRegistry
 import com.kutamerikano.app.games.kut.KutTask
+import com.kutamerikano.app.ui.design.BrandCard
 
 // region Setup options (series / mode / arabities)
 
@@ -71,7 +72,7 @@ fun KutSetupOptionsScreen(
   var detailsTaskKeys by remember { mutableStateOf<List<String>>(emptyList()) }
   var deleteCandidate by remember { mutableStateOf<com.kutamerikano.app.core.data.CustomSeries?>(null) }
 
-  Scaffold(
+  Scaffold(containerColor = Color.Transparent, 
     modifier = modifier,
     topBar = { KutTopBar(title = stringResource(R.string.kut_setup_title), onBack = onBack) },
     bottomBar = {
@@ -99,7 +100,7 @@ fun KutSetupOptionsScreen(
         val total = KutEngine.totalRounds(series, state.arabitiesEnabled)
         val selected = series.id == state.seriesId && state.selectedCustomSeriesId == null
         val seriesLabel = stringResource(R.string.kut_series_format, series.id)
-        Card(
+        BrandCard(
           modifier = Modifier.fillMaxWidth().clickable { viewModel.setSeries(series.id) },
           colors =
             androidx.compose.material3.CardDefaults.cardColors(
@@ -133,7 +134,7 @@ fun KutSetupOptionsScreen(
               }
             ) {
               Icon(
-                Icons.Filled.Info,
+                Icons.Rounded.Info,
                 contentDescription = stringResource(R.string.kut_details),
                 tint = MaterialTheme.colorScheme.primary,
               )
@@ -162,7 +163,7 @@ fun KutSetupOptionsScreen(
       items(state.customSeries, key = { "custom_${it.id}" }) { custom ->
         val total = custom.taskKeys.size + 1
         val selected = custom.id == state.selectedCustomSeriesId
-        Card(
+        BrandCard(
           modifier = Modifier.fillMaxWidth().clickable { viewModel.selectCustomSeries(custom.id) },
           colors =
             androidx.compose.material3.CardDefaults.cardColors(
@@ -211,14 +212,14 @@ fun KutSetupOptionsScreen(
               }
             ) {
               Icon(
-                Icons.Filled.Info,
+                Icons.Rounded.Info,
                 contentDescription = stringResource(R.string.kut_details),
                 tint = MaterialTheme.colorScheme.primary,
               )
             }
             IconButton(onClick = { deleteCandidate = custom }) {
               Icon(
-                Icons.Filled.Delete,
+                Icons.Rounded.Delete,
                 contentDescription = stringResource(R.string.common_delete),
                 tint = MaterialTheme.colorScheme.error,
               )
@@ -228,7 +229,7 @@ fun KutSetupOptionsScreen(
       }
       item {
         OutlinedButton(onClick = onCreateCustom, modifier = Modifier.fillMaxWidth()) {
-          Icon(Icons.Filled.Add, contentDescription = null)
+          Icon(Icons.Rounded.Add, contentDescription = null)
           Text(stringResource(R.string.kut_custom_create_button), modifier = Modifier.padding(start = 8.dp))
         }
       }
@@ -320,7 +321,7 @@ fun KutSetupOptionsScreen(
 
 @Composable
 private fun KutModeOption(selected: Boolean, titleRes: Int, subRes: Int, onClick: () -> Unit) {
-  Card(
+  BrandCard(
     modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
     colors =
       androidx.compose.material3.CardDefaults.cardColors(
@@ -360,7 +361,7 @@ fun KutSeatOrderScreen(
 ) {
   val state by viewModel.uiState.collectAsStateWithLifecycle()
 
-  Scaffold(
+  Scaffold(containerColor = Color.Transparent, 
     modifier = modifier,
     topBar = { KutTopBar(title = stringResource(R.string.kut_seat_order_title), onBack = onBack) },
     bottomBar = {
@@ -387,7 +388,7 @@ fun KutSeatOrderScreen(
       }
       item {
         OutlinedButton(onClick = { viewModel.shuffleSeatOrder() }, modifier = Modifier.fillMaxWidth()) {
-          Icon(Icons.Filled.Shuffle, contentDescription = null)
+          Icon(Icons.Rounded.Shuffle, contentDescription = null)
           Text(stringResource(R.string.kut_shuffle), modifier = Modifier.padding(start = 8.dp))
         }
       }
@@ -424,13 +425,13 @@ fun KutSeatOrderScreen(
             onClick = { viewModel.moveSeat(player.id, up = true) },
             enabled = index > 0,
           ) {
-            Icon(Icons.Filled.KeyboardArrowUp, contentDescription = stringResource(R.string.common_back))
+            Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = stringResource(R.string.common_back))
           }
           IconButton(
             onClick = { viewModel.moveSeat(player.id, up = false) },
             enabled = index < state.seatPlayers.lastIndex,
           ) {
-            Icon(Icons.Filled.KeyboardArrowDown, contentDescription = stringResource(R.string.kut_continue))
+            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = stringResource(R.string.kut_continue))
           }
         }
       }
@@ -451,7 +452,7 @@ fun KutFirstSpeakerScreen(
 ) {
   val state by viewModel.uiState.collectAsStateWithLifecycle()
 
-  Scaffold(
+  Scaffold(containerColor = Color.Transparent, 
     modifier = modifier,
     topBar = { KutTopBar(title = stringResource(R.string.kut_first_speaker_title), onBack = onBack) },
     bottomBar = {
@@ -532,7 +533,7 @@ fun KutReadyScreen(
   val firstSpeakerName =
     state.seatPlayers.firstOrNull { it.id == state.firstSpeakerPlayerId }?.fullName ?: "—"
 
-  Scaffold(
+  Scaffold(containerColor = Color.Transparent, 
     modifier = modifier,
     topBar = { KutTopBar(title = stringResource(R.string.kut_ready_title), onBack = onBack) },
     bottomBar = {
@@ -565,7 +566,7 @@ fun KutReadyScreen(
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       item {
-        Card(modifier = Modifier.fillMaxWidth()) {
+        BrandCard(modifier = Modifier.fillMaxWidth()) {
           Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),

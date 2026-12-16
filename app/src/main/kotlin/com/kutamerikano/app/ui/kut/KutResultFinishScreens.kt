@@ -11,10 +11,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -25,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -32,6 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kutamerikano.app.R
 import com.kutamerikano.app.games.kut.KutTask
 import com.kutamerikano.app.util.shareScoreSnapshot
+import com.kutamerikano.app.ui.design.BrandCard
 
 @Composable
 fun KutResultScreen(
@@ -46,7 +47,7 @@ fun KutResultScreen(
   val appContext = LocalContext.current
   val currentTask = state.currentTaskKey?.let { KutTask.byKey(it) }
 
-  Scaffold(
+  Scaffold(containerColor = Color.Transparent, 
     modifier = modifier,
     topBar = { KutTopBar(title = stringResource(R.string.kut_result_title), onBack = onBack) },
     bottomBar = {
@@ -81,7 +82,7 @@ fun KutResultScreen(
           },
           modifier = Modifier.fillMaxWidth(),
         ) {
-          Icon(Icons.Filled.Share, contentDescription = null)
+          Icon(Icons.Rounded.Share, contentDescription = null)
           Text(stringResource(R.string.share_score_title), modifier = Modifier.padding(start = 8.dp))
         }
       }
@@ -131,7 +132,7 @@ fun KutResultScreen(
         val remaining = state.scoresThisRound[player.id] ?: 0
         val penalty = state.penaltyPointsFor(player.id)
         val roundPoints = remaining + penalty
-        Card(modifier = Modifier.fillMaxWidth()) {
+        BrandCard(modifier = Modifier.fillMaxWidth()) {
           Row(
             modifier = Modifier.padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -184,7 +185,7 @@ fun KutFinishScreen(
   val winnerNames = winners.joinToString(", ") { it.fullName }
   val appContext = LocalContext.current
 
-  Scaffold(modifier = modifier) { innerPadding ->
+  Scaffold(containerColor = Color.Transparent, modifier = modifier) { innerPadding ->
     LazyColumn(
       modifier = Modifier.fillMaxSize().padding(innerPadding),
       contentPadding = PaddingValues(16.dp),
@@ -197,7 +198,7 @@ fun KutFinishScreen(
           verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           Icon(
-            Icons.Filled.Star,
+            Icons.Rounded.Star,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(8.dp),
@@ -225,7 +226,7 @@ fun KutFinishScreen(
         )
       }
       itemsIndexed(sorted, key = { _, p -> p.id }) { index, player ->
-        Card(modifier = Modifier.fillMaxWidth()) {
+        BrandCard(modifier = Modifier.fillMaxWidth()) {
           Row(
             modifier = Modifier.padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -263,7 +264,7 @@ fun KutFinishScreen(
             },
             modifier = Modifier.fillMaxWidth(),
           ) {
-            Icon(Icons.Filled.Share, contentDescription = null)
+            Icon(Icons.Rounded.Share, contentDescription = null)
             Text(stringResource(R.string.share_score_title), modifier = Modifier.padding(start = 8.dp))
           }
           Button(onClick = onRematch, modifier = Modifier.fillMaxWidth()) {

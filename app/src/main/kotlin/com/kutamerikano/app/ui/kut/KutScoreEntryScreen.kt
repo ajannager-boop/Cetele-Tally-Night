@@ -15,7 +15,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -27,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -36,6 +36,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kutamerikano.app.R
 import com.kutamerikano.app.games.kut.KutEngine
 import com.kutamerikano.app.games.kut.KutTask
+import com.kutamerikano.app.ui.design.BrandCard
 
 @Composable
 fun KutScoreEntryScreen(
@@ -57,7 +58,7 @@ fun KutScoreEntryScreen(
 
   val currentTask = state.currentTaskKey?.let { KutTask.byKey(it) }
 
-  Scaffold(
+  Scaffold(containerColor = Color.Transparent, 
     modifier = modifier,
     topBar = { KutTopBar(title = stringResource(R.string.kut_score_entry_title), onBack = onBack) },
     bottomBar = {
@@ -121,7 +122,7 @@ fun KutScoreEntryScreen(
         val text = texts[player.id] ?: ""
         val evaluated = KutEngine.evaluateScoreExpression(text)
         val penaltyPoints = state.penaltyPointsFor(player.id)
-        Card(modifier = Modifier.fillMaxWidth()) {
+        BrandCard(modifier = Modifier.fillMaxWidth()) {
           Column(
             modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),

@@ -15,10 +15,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +33,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -43,6 +43,7 @@ import com.kutamerikano.app.ui.genericgame.OptionChips
 import com.kutamerikano.app.ui.kut.KutTopBar
 import kotlinx.coroutines.launch
 import java.util.Locale
+import com.kutamerikano.app.ui.design.BrandCard
 
 /** Alıcı adresi arayüzde hiç gösterilmez; yalnızca e-posta yedeği niyetinin içinde kullanılır. */
 private const val FEEDBACK_RECIPIENT = "ajannager@gmail.com"
@@ -120,7 +121,7 @@ fun FeedbackScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     }
   }
 
-  Scaffold(
+  Scaffold(containerColor = Color.Transparent, 
     modifier = modifier,
     topBar = { KutTopBar(title = stringResource(R.string.feedback_title), onBack = onBack) },
   ) { innerPadding ->
@@ -131,7 +132,7 @@ fun FeedbackScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally,
       ) {
         Icon(
-          Icons.Filled.CheckCircle,
+          Icons.Rounded.CheckCircle,
           contentDescription = null,
           tint = MaterialTheme.colorScheme.primary,
           modifier = Modifier.size(64.dp),
@@ -195,7 +196,7 @@ fun FeedbackScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         modifier = Modifier.fillMaxWidth(),
       )
       if (showError) {
-        Card(
+        BrandCard(
           modifier = Modifier.fillMaxWidth(),
           colors = androidx.compose.material3.CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.errorContainer
@@ -232,7 +233,7 @@ fun FeedbackScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
           CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
           Text(stringResource(R.string.feedback_sending), modifier = Modifier.padding(start = 8.dp))
         } else {
-          Icon(Icons.Filled.Send, contentDescription = null)
+          Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null)
           Text(stringResource(R.string.feedback_send), modifier = Modifier.padding(start = 8.dp))
         }
       }

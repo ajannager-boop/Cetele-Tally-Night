@@ -13,6 +13,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kutamerikano.app.core.data.AppDatabase
@@ -24,6 +27,8 @@ import com.kutamerikano.app.core.data.KutGameRepository
 import com.kutamerikano.app.core.data.PlayerRepository
 import com.kutamerikano.app.core.data.SettingsRepository
 import com.kutamerikano.app.core.data.ThemeSetting
+import com.kutamerikano.app.ui.design.BrandBackground
+import com.kutamerikano.app.ui.splash.LoadingScreen
 import com.kutamerikano.app.ui.theme.KutAppTheme
 import java.util.Locale
 
@@ -79,15 +84,22 @@ class MainActivity : ComponentActivity() {
           modifier = Modifier.fillMaxSize(),
           color = MaterialTheme.colorScheme.background,
         ) {
-          MainNavigation(
-            playerRepository = playerRepository,
-            kutGameRepository = kutGameRepository,
-            customSeriesRepository = customSeriesRepository,
-            settingsRepository = settingsRepository,
-            genericGameRepository = genericGameRepository,
-            customGameRepository = customGameRepository,
-            onLanguageApplied = { recreate() },
-          )
+          var showLoading by rememberSaveable { mutableStateOf(true) }
+          if (showLoading) {
+            LoadingScreen(onFinished = { showLoading = false })
+          } else {
+            BrandBackground {
+              MainNavigation(
+              playerRepository = playerRepository,
+              kutGameRepository = kutGameRepository,
+              customSeriesRepository = customSeriesRepository,
+              settingsRepository = settingsRepository,
+              genericGameRepository = genericGameRepository,
+              customGameRepository = customGameRepository,
+                onLanguageApplied = { recreate() },
+              )
+            }
+          }
         }
       }
     }

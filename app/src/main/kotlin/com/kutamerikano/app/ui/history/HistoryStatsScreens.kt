@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
@@ -30,9 +30,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material3.Card
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -61,6 +60,8 @@ import com.kutamerikano.app.ui.placeholder.EmptyState
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
+import com.kutamerikano.app.ui.design.BrandCard
+import androidx.compose.material.icons.rounded.EmojiEvents
 
 @Composable
 private fun useFinishedGames(repository: GenericGameRepository): List<GenericSessionSnapshot> {
@@ -84,7 +85,7 @@ fun HistoryScreen(
   val typesPresent = games.map { it.gameType }.distinct()
   val filtered = if (filter == null) games else games.filter { it.gameType.name == filter }
 
-  Scaffold(
+  Scaffold(containerColor = Color.Transparent, 
     modifier = modifier,
     topBar = { KutTopBar(title = stringResource(R.string.history_title), onBack = onBack) },
   ) { innerPadding ->
@@ -94,7 +95,7 @@ fun HistoryScreen(
         contentAlignment = Alignment.Center,
       ) {
         EmptyState(
-          icon = Icons.Filled.History,
+          icon = Icons.Rounded.History,
           title = stringResource(R.string.history_empty_title),
           subtitle = stringResource(R.string.history_empty_sub),
         )
@@ -128,8 +129,21 @@ fun HistoryScreen(
             } else {
               stringResource(game.gameType.titleRes)
             }
-          Card(modifier = Modifier.fillMaxWidth().clickable { onOpenDetail(game.sessionId) }) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          BrandCard(modifier = Modifier.fillMaxWidth().clickable { onOpenDetail(game.sessionId) }) {
+            Row(
+              modifier = Modifier.padding(16.dp),
+              horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+              com.kutamerikano.app.ui.design.GradientBadge(
+                colors = com.kutamerikano.app.ui.design.gameAccent(game.gameType),
+                size = 52.dp,
+              ) {
+                com.kutamerikano.app.ui.design.GameGlyph(
+                  game.gameType,
+                  modifier = Modifier.size(34.dp),
+                )
+              }
+              Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
               Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(formatDate(game.finishedAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -139,7 +153,23 @@ fun HistoryScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
               if (winnerNames.isNotBlank()) {
-                Text(stringResource(R.string.history_winners_format, winnerNames), fontWeight = FontWeight.SemiBold)
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                  Icon(
+                    Icons.Rounded.EmojiEvents,
+                    contentDescription = null,
+                    tint = com.kutamerikano.app.ui.theme.BrandGold,
+                    modifier = Modifier.size(18.dp),
+                  )
+                  Text(
+                    stringResource(R.string.history_winners_format, winnerNames),
+                    fontWeight = FontWeight.SemiBold,
+                    color = com.kutamerikano.app.ui.theme.BrandGold,
+                  )
+                }
+              }
               }
             }
           }
@@ -168,7 +198,7 @@ fun HistoryDetailScreen(
   val scope = rememberCoroutineScope()
   val game = snapshot
 
-  Scaffold(
+  Scaffold(containerColor = Color.Transparent, 
     modifier = modifier,
     topBar = { KutTopBar(title = stringResource(R.string.history_detail_title), onBack = onBack) },
   ) { innerPadding ->
@@ -189,7 +219,7 @@ fun HistoryDetailScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
         item {
-          Card(modifier = Modifier.fillMaxWidth()) {
+          BrandCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
               val title =
                 if (game.gameType == GameType.CUSTOM) {
@@ -230,7 +260,7 @@ fun HistoryDetailScreen(
           item { Text(stringResource(R.string.history_no_rounds)) }
         }
         items(game.rounds, key = { it.roundId }) { round ->
-          Card(modifier = Modifier.fillMaxWidth()) {
+          BrandCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
               Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -251,7 +281,7 @@ fun HistoryDetailScreen(
                       editingRound = round
                     }
                   ) {
-                    Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                     Text(stringResource(R.string.history_edit_title), modifier = Modifier.padding(start = 4.dp))
                   }
                 }
@@ -277,7 +307,7 @@ fun HistoryDetailScreen(
         }
         if (auditLogs.isNotEmpty()) {
           item {
-            Card(modifier = Modifier.fillMaxWidth()) {
+            BrandCard(modifier = Modifier.fillMaxWidth()) {
               Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                   stringResource(R.string.history_audit_title),
@@ -384,7 +414,7 @@ private fun ScoreChartCard(game: GenericSessionSnapshot) {
       }
       cumulative
     }
-  Card(modifier = Modifier.fillMaxWidth()) {
+  BrandCard(modifier = Modifier.fillMaxWidth()) {
     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       Text(
         stringResource(R.string.generic_score_chart_title),
@@ -436,7 +466,7 @@ fun StatisticsScreen(
 ) {
   val games = useFinishedGames(repository)
 
-  Scaffold(
+  Scaffold(containerColor = Color.Transparent, 
     modifier = modifier,
     topBar = { KutTopBar(title = stringResource(R.string.statistics_title), onBack = onBack) },
   ) { innerPadding ->
@@ -446,7 +476,7 @@ fun StatisticsScreen(
         contentAlignment = Alignment.Center,
       ) {
         EmptyState(
-          icon = Icons.Filled.BarChart,
+          icon = Icons.Rounded.BarChart,
           title = stringResource(R.string.statistics_empty_title),
           subtitle = stringResource(R.string.stats_empty_sub),
         )
@@ -463,7 +493,7 @@ fun StatisticsScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
         item {
-          Card(modifier = Modifier.fillMaxWidth()) {
+          BrandCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
               StatRow(stringResource(R.string.stats_total_games), games.size.toString())
               StatRow(stringResource(R.string.stats_total_rounds), totalRounds.toString())
@@ -482,7 +512,7 @@ fun StatisticsScreen(
           )
         }
         items(playerStats, key = { it.player.id }) { stat ->
-          Card(modifier = Modifier.fillMaxWidth()) {
+          BrandCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
               Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 KutAvatar(stat.player)
@@ -504,7 +534,7 @@ fun StatisticsScreen(
 private fun StatRow(label: String, value: String) {
   Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
     Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Text(value, fontWeight = FontWeight.Bold)
+    Text(value, fontWeight = FontWeight.Bold, color = com.kutamerikano.app.ui.theme.BrandGold)
   }
 }
 

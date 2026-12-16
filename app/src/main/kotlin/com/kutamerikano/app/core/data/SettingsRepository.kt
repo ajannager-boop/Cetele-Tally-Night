@@ -28,13 +28,13 @@ enum class ThemeSetting(val code: String) {
   ;
 
   companion object {
-    fun fromCode(code: String?): ThemeSetting = entries.firstOrNull { it.code == code } ?: SYSTEM
+    fun fromCode(code: String?): ThemeSetting = entries.firstOrNull { it.code == code } ?: DARK
   }
 }
 
 data class AppSettings(
   val language: LanguageSetting = LanguageSetting.SYSTEM,
-  val theme: ThemeSetting = ThemeSetting.SYSTEM,
+  val theme: ThemeSetting = ThemeSetting.DARK,
   val sound: Boolean = true,
   val vibration: Boolean = true,
   val keepScreenOn: Boolean = false,

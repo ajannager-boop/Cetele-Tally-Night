@@ -17,13 +17,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -37,6 +37,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -85,15 +86,15 @@ fun PlayersScreen(
   var editing by remember { mutableStateOf<Player?>(null) }
   var deleting by remember { mutableStateOf<Player?>(null) }
 
-  Scaffold(
+  Scaffold(containerColor = Color.Transparent, 
     modifier = modifier,
     topBar = {
-      TopAppBar(
+      TopAppBar(colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent), 
         title = { Text(stringResource(R.string.players_title)) },
         navigationIcon = {
           IconButton(onClick = onBack) {
             Icon(
-              Icons.AutoMirrored.Filled.ArrowBack,
+              Icons.AutoMirrored.Rounded.ArrowBack,
               contentDescription = stringResource(R.string.common_back),
             )
           }
@@ -101,8 +102,12 @@ fun PlayersScreen(
       )
     },
     floatingActionButton = {
-      FloatingActionButton(onClick = { showAdd = true }) {
-        Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.players_add))
+      FloatingActionButton(
+        onClick = { showAdd = true },
+        containerColor = com.kutamerikano.app.ui.theme.BrandGold,
+        contentColor = Color(0xFF2E1F00),
+      ) {
+        Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.players_add))
       }
     },
   ) { innerPadding ->
@@ -115,11 +120,11 @@ fun PlayersScreen(
         onValueChange = viewModel::onQueryChange,
         modifier = Modifier.fillMaxWidth(),
         placeholder = { Text(stringResource(R.string.players_search_hint)) },
-        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
         trailingIcon = {
           if (uiState.query.isNotEmpty()) {
             IconButton(onClick = { viewModel.onQueryChange("") }) {
-              Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.common_cancel))
+              Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.common_cancel))
             }
           }
         },
@@ -130,14 +135,14 @@ fun PlayersScreen(
       when {
         uiState.totalCount == 0 ->
           EmptyState(
-            icon = Icons.Filled.Person,
+            icon = Icons.Rounded.Person,
             title = stringResource(R.string.players_empty_title),
             subtitle = stringResource(R.string.players_empty_sub),
             modifier = Modifier.fillMaxSize(),
           )
         uiState.players.isEmpty() ->
           EmptyState(
-            icon = Icons.Filled.Search,
+            icon = Icons.Rounded.Search,
             title = stringResource(R.string.players_no_result_title),
             subtitle = stringResource(R.string.players_no_result_sub),
             modifier = Modifier.fillMaxSize(),
@@ -218,25 +223,17 @@ private fun PlayerRow(
   onDelete: () -> Unit,
   onClick: () -> Unit = {},
 ) {
+  com.kutamerikano.app.ui.design.BrandCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
   Row(
-    modifier = Modifier.fillMaxWidth().clickable { onClick() }.padding(vertical = 4.dp),
+    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(12.dp),
   ) {
-    Box(
-      modifier =
-        Modifier.size(48.dp)
-          .clip(CircleShape)
-          .background(avatarColors[player.colorIndex.mod(avatarColors.size)]),
-      contentAlignment = Alignment.Center,
-    ) {
-      Text(
-        text = player.initials,
-        color = Color.White,
-        style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.Bold,
-      )
-    }
+    com.kutamerikano.app.ui.design.PlayerAvatar(
+      initials = player.initials,
+      colorIndex = player.colorIndex,
+      size = 52.dp,
+    )
     Text(
       text = player.fullName,
       modifier = Modifier.weight(1f),
@@ -244,15 +241,16 @@ private fun PlayerRow(
       fontWeight = FontWeight.Medium,
     )
     IconButton(onClick = onEdit) {
-      Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.common_edit))
+      Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.common_edit))
     }
     IconButton(onClick = onDelete) {
       Icon(
-        Icons.Filled.Delete,
+        Icons.Rounded.Delete,
         contentDescription = stringResource(R.string.common_delete),
         tint = MaterialTheme.colorScheme.error,
       )
     }
+  }
   }
 }
 

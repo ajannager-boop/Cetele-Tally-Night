@@ -16,11 +16,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -47,6 +47,7 @@ import com.kutamerikano.app.core.data.Player
 import com.kutamerikano.app.games.kut.KutEngine
 import com.kutamerikano.app.games.kut.KutMode
 import com.kutamerikano.app.games.kut.KutTask
+import com.kutamerikano.app.ui.design.BrandCard
 
 @Composable
 fun KutGameScreen(
@@ -73,7 +74,7 @@ fun KutGameScreen(
   }
 
   if (!state.started) {
-    Scaffold(modifier = modifier) { innerPadding ->
+    Scaffold(containerColor = Color.Transparent, modifier = modifier) { innerPadding ->
       Box(
         modifier = Modifier.fillMaxSize().padding(innerPadding),
         contentAlignment = Alignment.Center,
@@ -101,7 +102,7 @@ fun KutGameScreen(
   val showLeader = state.players.any { state.totalFor(it.id) != 0 }
   val leaders = if (showLeader) state.leaderPlayerIds() else emptySet()
 
-  Scaffold(
+  Scaffold(containerColor = Color.Transparent, 
     modifier = modifier,
     topBar = { KutTopBar(title = stringResource(R.string.game_kut), onBack = { showExit = true }) },
     bottomBar = {
@@ -169,7 +170,7 @@ fun KutGameScreen(
         }
       }
       item {
-        Card(modifier = Modifier.fillMaxWidth()) {
+        BrandCard(modifier = Modifier.fillMaxWidth()) {
           Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -289,7 +290,7 @@ private fun KutStandingRow(
   penalties: List<KutPenaltyUi>,
   onDeletePenalty: (Long) -> Unit,
 ) {
-  Card(modifier = Modifier.fillMaxWidth()) {
+  BrandCard(modifier = Modifier.fillMaxWidth()) {
     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         KutAvatar(player)
@@ -302,7 +303,7 @@ private fun KutStandingRow(
         if (isLeader) {
           Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             Icon(
-              Icons.Filled.Star,
+              Icons.Rounded.Star,
               contentDescription = null,
               tint = MaterialTheme.colorScheme.primary,
               modifier = Modifier.size(18.dp),
@@ -347,7 +348,7 @@ private fun KutStandingRow(
                 modifier = Modifier.size(28.dp),
               ) {
                 Icon(
-                  Icons.Filled.Close,
+                  Icons.Rounded.Close,
                   contentDescription = stringResource(R.string.common_delete),
                   tint = MaterialTheme.colorScheme.onErrorContainer,
                   modifier = Modifier.size(16.dp),

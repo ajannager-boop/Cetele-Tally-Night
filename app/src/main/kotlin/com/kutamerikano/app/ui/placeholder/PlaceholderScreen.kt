@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -14,9 +14,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -35,16 +37,23 @@ fun EmptyState(
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.Center,
   ) {
-    Icon(
-      icon,
-      contentDescription = null,
-      modifier = Modifier.size(72.dp),
-      tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
-    )
+    com.kutamerikano.app.ui.design.GradientBadge(
+      colors =
+        com.kutamerikano.app.ui.theme.BrandDeepGreen to
+          com.kutamerikano.app.ui.theme.BrandGreen,
+      size = 88.dp,
+    ) {
+      Icon(
+        icon,
+        contentDescription = null,
+        modifier = Modifier.size(44.dp),
+        tint = com.kutamerikano.app.ui.theme.BrandGold,
+      )
+    }
     Text(
       text = title,
       modifier = Modifier.padding(top = 16.dp),
-      style = MaterialTheme.typography.titleMedium,
+      style = MaterialTheme.typography.headlineSmall,
       textAlign = TextAlign.Center,
     )
     Text(
@@ -67,15 +76,15 @@ fun PlaceholderScreen(
   onBack: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  Scaffold(
+  Scaffold(containerColor = Color.Transparent, 
     modifier = modifier,
     topBar = {
-      TopAppBar(
+      TopAppBar(colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent), 
         title = { Text(title) },
         navigationIcon = {
           IconButton(onClick = onBack) {
             Icon(
-              Icons.AutoMirrored.Filled.ArrowBack,
+              Icons.AutoMirrored.Rounded.ArrowBack,
               contentDescription = stringResource(R.string.common_back),
             )
           }

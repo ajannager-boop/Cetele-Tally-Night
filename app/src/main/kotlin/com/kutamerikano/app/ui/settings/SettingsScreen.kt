@@ -10,10 +10,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Feedback
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material3.Card
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Feedback
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -23,11 +22,13 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -55,6 +56,11 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import com.kutamerikano.app.ui.design.BrandCard
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
 
 class SettingsViewModel(private val repository: SettingsRepository) : ViewModel() {
   val settings: StateFlow<AppSettings> =
@@ -132,15 +138,15 @@ fun SettingsScreen(
       }
     }
 
-  Scaffold(
+  Scaffold(containerColor = Color.Transparent, 
     modifier = modifier,
     topBar = {
-      TopAppBar(
-        title = { Text(stringResource(R.string.settings_title)) },
+      TopAppBar(colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent), 
+        title = { Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.headlineSmall) },
         navigationIcon = {
           IconButton(onClick = onBack) {
             Icon(
-              Icons.AutoMirrored.Filled.ArrowBack,
+              Icons.AutoMirrored.Rounded.ArrowBack,
               contentDescription = stringResource(R.string.common_back),
             )
           }
@@ -154,7 +160,7 @@ fun SettingsScreen(
       verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
       item {
-        Card(modifier = Modifier.fillMaxWidth()) {
+        BrandCard(modifier = Modifier.fillMaxWidth()) {
           Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             SectionTitle(stringResource(R.string.settings_language))
             RadioRow(
@@ -177,7 +183,7 @@ fun SettingsScreen(
       }
 
       item {
-        Card(modifier = Modifier.fillMaxWidth()) {
+        BrandCard(modifier = Modifier.fillMaxWidth()) {
           Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             SectionTitle(stringResource(R.string.settings_theme))
             RadioRow(
@@ -200,7 +206,7 @@ fun SettingsScreen(
       }
 
       item {
-        Card(modifier = Modifier.fillMaxWidth()) {
+        BrandCard(modifier = Modifier.fillMaxWidth()) {
           Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ToggleRow(
               title = stringResource(R.string.settings_sound),
@@ -225,7 +231,7 @@ fun SettingsScreen(
       }
 
       item {
-        Card(modifier = Modifier.fillMaxWidth()) {
+        BrandCard(modifier = Modifier.fillMaxWidth()) {
           Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SectionTitle(stringResource(R.string.backup_title))
             Text(
@@ -255,7 +261,7 @@ fun SettingsScreen(
       }
 
       item {
-        Card(
+        BrandCard(
           onClick = onFeedbackClick,
           modifier = Modifier.fillMaxWidth(),
         ) {
@@ -265,7 +271,7 @@ fun SettingsScreen(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
           ) {
             Icon(
-              Icons.Filled.Feedback,
+              Icons.Rounded.Feedback,
               contentDescription = null,
               tint = MaterialTheme.colorScheme.primary,
             )
@@ -286,14 +292,14 @@ fun SettingsScreen(
       }
 
       item {
-        Card(modifier = Modifier.fillMaxWidth()) {
+        BrandCard(modifier = Modifier.fillMaxWidth()) {
           Row(
             modifier = Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
           ) {
             Icon(
-              Icons.Filled.Info,
+              Icons.Rounded.Info,
               contentDescription = null,
               tint = MaterialTheme.colorScheme.primary,
             )
@@ -344,12 +350,22 @@ fun SettingsScreen(
 
 @Composable
 private fun SectionTitle(text: String) {
-  Text(
-    text = text,
-    style = MaterialTheme.typography.titleMedium,
-    fontWeight = FontWeight.SemiBold,
-    modifier = Modifier.padding(bottom = 4.dp),
-  )
+  Row(
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(10.dp),
+    modifier = Modifier.padding(bottom = 6.dp),
+  ) {
+    Box(
+      modifier =
+        Modifier.size(width = 4.dp, height = 20.dp)
+          .clip(androidx.compose.foundation.shape.RoundedCornerShape(2.dp))
+          .background(com.kutamerikano.app.ui.theme.BrandGold)
+    )
+    Text(
+      text = text,
+      style = MaterialTheme.typography.titleLarge,
+    )
+  }
 }
 
 @Composable

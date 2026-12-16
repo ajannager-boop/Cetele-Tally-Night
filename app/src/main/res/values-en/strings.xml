@@ -1,6 +1,8 @@
 <resources>
     <string name="app_name">Cetele / Tally Night</string>
+    <string name="loading_content_description">Loading Çetele</string>
 
+    <string name="home_tagline">Scorebook · Tally Night</string>
     <string name="home_new_game">New Game</string>
     <string name="home_new_game_sub">Choose a game and start</string>
     <string name="home_players">Players</string>

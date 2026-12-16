@@ -1,6 +1,8 @@
 <resources>
     <string name="app_name">Cetele / Tally Night</string>
+    <string name="loading_content_description">Çetele yükleniyor</string>
 
+    <string name="home_tagline">Skor defteri · Tally Night</string>
     <string name="home_new_game">Yeni Oyun</string>
     <string name="home_new_game_sub">Oyun seç ve başlat</string>
     <string name="home_players">Oyuncular</string>
