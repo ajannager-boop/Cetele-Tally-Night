@@ -3,7 +3,6 @@ package com.kutamerikano.app.ui.design
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -49,7 +48,9 @@ import com.kutamerikano.app.ui.theme.BrandTeaLight
  */
 @Composable
 fun BrandBackground(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-  val dark = MaterialTheme.colorScheme.background == BrandNight || isSystemInDarkTheme()
+  // Koyu/açık kararı yalnızca uygulamanın seçili temasının arka planına
+  // bakar; sistem teması karışırsa açık uygulama koyu degrade alırdı.
+  val dark = MaterialTheme.colorScheme.background == BrandNight
   val top = if (dark) Color(0xFF0A2E18) else Color(0xFFEAF3E2)
   val bottom = MaterialTheme.colorScheme.background
   Box(
@@ -144,6 +145,16 @@ fun GradientBadge(
     content()
   }
 }
+
+/**
+ * Metin/ikon olarak kullanılan altın vurgu rengi, temaya duyarlı:
+ * koyu temada [BrandGold], açık temada okunaklı koyu altın
+ * (secondary, #8F6B14). Açık zeminde parlak altın kontrastı yetersizdir.
+ */
+@Composable
+fun brandGoldTextColor(): Color =
+  if (MaterialTheme.colorScheme.background == BrandNight) BrandGold
+  else MaterialTheme.colorScheme.secondary
 
 /**
  * Her oyun için sıfırdan çizilmiş simge: iskambil, taç, okey taşı,

@@ -34,6 +34,12 @@ object KutEngine {
   /** Konuşan bonusu varsayılan kapalıdır; açılırsa yaygın miktar 50 puandır. */
   const val DEFAULT_SPEAKER_BONUS_POINTS = 50
 
+  /** Elle girilebilecek en büyük mutlak skor; aşan ifade reddedilir. */
+  const val MAX_SCORE = 1_000_000
+
+  /** Config'ten okunan ceza/bonus miktarlarının üst sınırı. */
+  const val MAX_CONFIG_POINTS = 1_000
+
   /** Yaygın oyuncu sayısı aralığı 3-5'tir; dışına çıkmak engellenmez, uyarılır. */
   val USUAL_PLAYER_COUNT_RANGE = 3..5
 
@@ -49,8 +55,9 @@ object KutEngine {
   fun speakerPlayerId(seatOrder: List<Long>, firstSpeakerId: Long, roundIndex: Int): Long {
     if (seatOrder.isEmpty()) return 0L
     val firstIndex = seatOrder.indexOf(firstSpeakerId).coerceAtLeast(0)
-    val safeRound = roundIndex.coerceAtLeast(1)
-    return seatOrder[(firstIndex + safeRound - 1) % seatOrder.size]
+    // roundIndex Int.MAX_VALUE olsa bile taşma olmasın diye mod önce alınır.
+    val offset = (roundIndex.toLong().coerceAtLeast(1L) - 1L) % seatOrder.size
+    return seatOrder[((firstIndex + offset) % seatOrder.size).toInt()]
   }
 
   /**
@@ -63,53 +70,71 @@ object KutEngine {
     outcome: KutSpeakerOutcome?,
   ): Int {
     if (!enabled || bonusPoints <= 0) return 0
+    val clamped = bonusPoints.coerceAtMost(MAX_CONFIG_POINTS)
     return when (outcome) {
-      KutSpeakerOutcome.FINISHED -> -bonusPoints
-      KutSpeakerOutcome.NOT_OPENED -> bonusPoints
+      KutSpeakerOutcome.FINISHED -> -clamped
+      KutSpeakerOutcome.NOT_OPENED -> clamped
       KutSpeakerOutcome.OPENED, null -> 0
     }
   }
 
   /** Kayıtlı oturumdan işler atma cezasını çözer; değer yoksa eski davranış (50). */
   fun resolveIslerPenaltyPoints(stored: Int?): Int =
-    stored?.takeIf { it >= 0 } ?: LEGACY_ISLER_PENALTY_POINTS
+    stored?.takeIf { it >= 0 }?.coerceAtMost(MAX_CONFIG_POINTS) ?: LEGACY_ISLER_PENALTY_POINTS
 
   /** Kayıtlı oturumdan konuşan bonusu durumunu çözer; değer yoksa kapalı (eski davranış). */
   fun resolveSpeakerBonusEnabled(stored: Boolean?): Boolean = stored ?: false
 
   /** Kayıtlı oturumdan bonus miktarını çözer; değer yoksa varsayılan 50. */
   fun resolveSpeakerBonusPoints(stored: Int?): Int =
-    stored?.takeIf { it >= 0 } ?: DEFAULT_SPEAKER_BONUS_POINTS
+    stored?.takeIf { it >= 0 }?.coerceAtMost(MAX_CONFIG_POINTS) ?: DEFAULT_SPEAKER_BONUS_POINTS
 
+  /**
+   * "50+35-10" gibi ifadeyi hesaplar. Ara toplamlar Long ile tutulur;
+   * terim Long'a sığmazsa ya da sonuç ±[MAX_SCORE] dışındaysa null
+   * döner (sessiz taşma/clamp yerine kayıt engellenir).
+   */
   fun evaluateScoreExpression(raw: String): Int? {
     val text = raw.replace(" ", "")
     if (text.isEmpty()) return null
     var index = 0
-    var sign = 1
+    var sign = 1L
     if (text[0] == '-') {
-      sign = -1
+      sign = -1L
       index = 1
       if (text.length == 1) return null
     } else if (text[0] == '+') {
       index = 1
       if (text.length == 1) return null
     }
-    var total = 0
+    var total = 0L
     var termStart = index
     var currentSign = sign
     while (index <= text.length) {
       if (index == text.length || text[index] == '+' || text[index] == '-') {
         val term = text.substring(termStart, index)
         if (term.isEmpty() || !term.all { it.isDigit() }) return null
-        val value = term.toIntOrNull() ?: return null
-        total += currentSign * value
+        // 18 haneden uzun terim Long'u taşırır; baştaki sıfırlar hariç reddet.
+        val significant = term.trimStart('0')
+        if (significant.length > 18) return null
+        val value = term.toLongOrNull() ?: return null
+        total =
+          try {
+            Math.addExact(total, currentSign * value)
+          } catch (_: ArithmeticException) {
+            return null
+          }
+        // Ara toplam makul sınırın çok ötesine gittiyse devam etme:
+        // sonraki terimlerle geri dönse bile bu, yazım hatasıdır.
+        if (total > MAX_SCORE * 1000L || total < -MAX_SCORE * 1000L) return null
         if (index < text.length) {
-          currentSign = if (text[index] == '-') -1 else 1
+          currentSign = if (text[index] == '-') -1L else 1L
           termStart = index + 1
         }
       }
       index++
     }
-    return total
+    if (total > MAX_SCORE || total < -MAX_SCORE) return null
+    return total.toInt()
   }
 }

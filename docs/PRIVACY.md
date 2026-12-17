@@ -31,13 +31,28 @@ gönderirseniz, yalnızca o mesajla birlikte şunlar bize iletilir:
 - Mesajınız ve seçtiğiniz kategori (öneri/şikayet/diğer)
 - Cihaz bilgisi: uygulama sürümü, Android sürümü, cihaz modeli ve dil
 
-Bu iletim, form gönderim hizmeti **Formspree** üzerinden yapılır; Formspree
-yalnızca mesajın bize ulaşması için kullanılır. Gönderim başarısız olursa
-uygulama, isterseniz kendi e-posta uygulamanızla gönderme seçeneği sunar;
-o durumda mesaj sizin e-posta hesabınızdan gider. Geri bildirimler yalnızca
-uygulamayı iyileştirmek için kullanılır, üçüncü kişilerle paylaşılmaz ve
-pazarlama amacıyla kullanılmaz. Gönderdiğiniz bir geri bildirimin silinmesini
-isterseniz uygulama içindeki geri bildirim ekranından bize ulaşabilirsiniz.
+Bu iletim, form gönderim hizmeti **Formspree** üzerinden yapılır. Formspree,
+mesajın bize iletilmesi için kullanılan bir veri işleyicidir; yani geri
+bildirim içeriği, iletim sırasında Formspree'nin sistemlerinden geçer.
+Her internet isteğinde olduğu gibi, gönderim sırasında IP adresiniz de
+Formspree'ye (ve bağlantının geçtiği ağlara) teknik olarak iletilir;
+Formspree, hizmetin çalışması ve kötüye kullanımın önlenmesi için bu tür
+teknik kayıtları kendi gizlilik politikasında belirtilen sürelerle
+saklayabilir. Geri bildiriminiz bize ulaştıktan sonra yalnızca uygulamayı
+iyileştirmek için kullanılır; Formspree dışında üçüncü kişilerle
+paylaşılmaz ve pazarlama amacıyla kullanılmaz. Geri bildirimler, artık
+gerekli olmadığında silinir; belirli bir saklama süresi taahhüt edilmez.
+
+Gönderim başarısız olursa uygulama, isterseniz kendi e-posta
+uygulamanızla gönderme seçeneği sunar; o durumda mesaj sizin e-posta
+hesabınızdan gider ve e-posta sağlayıcınızın koşullarına tabi olur.
+
+Gönderdiğiniz bir geri bildirimin silinmesini isterseniz, uygulama
+içindeki geri bildirim ekranından bize ulaşabilir ya da uygulamanın
+mağaza sayfasındaki (Google Play) geliştirici iletişim bilgisini
+kullanabilirsiniz. Silme talebinizde, mesajınızı bulabilmemiz için
+gönderdiğiniz tarihi ve varsa belirttiğiniz adı yazmanız yeterlidir;
+talebiniz üzerine geri bildiriminiz kayıtlarımızdan silinir.
 
 Bunun dışında uygulama üçüncü taraf hizmetlere veri göndermez; analitik,
 reklam veya izleme SDK'sı yoktur.
@@ -94,13 +109,28 @@ the following is sent to us with that message:
 - Your message and the category you selected (suggestion/complaint/other)
 - Device info: app version, Android version, device model and language
 
-This delivery is made through the form submission service **Formspree**,
-which is used only to deliver the message to us. If sending fails, the app
-offers to send via your own email app instead; in that case the message is
-sent from your email account. Feedback is used only to improve the app, is
-not shared with third parties and is not used for marketing. If you want a
-feedback message you sent to be deleted, you can reach us through the
-in-app feedback screen.
+This delivery is made through the form submission service **Formspree**.
+Formspree is a data processor used to deliver the message to us, which
+means the feedback content passes through Formspree's systems during
+delivery. As with any internet request, your IP address is also
+technically transmitted to Formspree (and to the networks the connection
+passes through) when you send feedback; Formspree may retain such
+technical records for the periods stated in its own privacy policy, for
+operating the service and preventing abuse. Once your feedback reaches
+us, it is used only to improve the app; apart from Formspree it is not
+shared with third parties and is not used for marketing. Feedback is
+deleted when it is no longer needed; no specific retention period is
+promised.
+
+If sending fails, the app offers to send via your own email app instead;
+in that case the message is sent from your email account and is subject
+to your email provider's terms.
+
+If you want a feedback message you sent to be deleted, you can reach us
+through the in-app feedback screen or use the developer contact
+information on the app's store listing (Google Play). To help us find
+your message, include the date you sent it and the name you provided, if
+any; on request, your feedback will be deleted from our records.
 
 Apart from this, the app sends no data to third-party services; it contains
 no analytics, advertising or tracking SDKs.

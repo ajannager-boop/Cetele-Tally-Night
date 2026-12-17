@@ -60,13 +60,18 @@ object TavlaEngine {
   /** Manuel puan ayarları; yaygın değerler varsayılandır (kurulumda değiştirilebilir). */
   data class Points(val normal: Int = 1, val mars: Int = 2, val katmerli: Int = 3)
 
-  /** Config'teki manuel puanları okur; anahtar yoksa yaygın değer geçerlidir. */
+  /**
+   * Config'teki manuel puanları okur; anahtar yoksa yaygın değer geçerlidir.
+   * Değerler kurulum aralığına (0..20) clamp'lenir.
+   */
   fun pointsFromConfig(config: Map<String, String>): Points {
     val defaults = Points()
+    fun read(key: String, default: Int): Int =
+      (config[key]?.toIntOrNull() ?: default).coerceIn(0, 20)
     return Points(
-      normal = config["tavlaNormalPoints"]?.toIntOrNull() ?: defaults.normal,
-      mars = config["tavlaMarsPoints"]?.toIntOrNull() ?: defaults.mars,
-      katmerli = config["tavlaKatmerliPoints"]?.toIntOrNull() ?: defaults.katmerli,
+      normal = read("tavlaNormalPoints", defaults.normal),
+      mars = read("tavlaMarsPoints", defaults.mars),
+      katmerli = read("tavlaKatmerliPoints", defaults.katmerli),
     )
   }
 
@@ -84,6 +89,6 @@ object TavlaEngine {
         TYPE_KATMERLI -> points.katmerli
         else -> points.normal // normal oyun ve pas
       }
-    return base * cube
+    return base.coerceIn(0, 20) * cube
   }
 }

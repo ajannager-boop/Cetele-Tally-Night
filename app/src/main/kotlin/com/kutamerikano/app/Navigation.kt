@@ -238,7 +238,12 @@ fun MainNavigation(
             onEditScores = { popBack() },
             onNextRound = { popToKutGame() },
             onFinishGame = {
-              kutGameViewModel.finishGame { push(KutFinish) }
+              kutGameViewModel.finishGame {
+                // Bitmiş oyunun ekranları back stack'te kalmasın: geri tuşu
+                // KutFinish'ten ana ekrana döner, bitmiş oyuna değil.
+                popToRoot()
+                push(KutFinish)
+              }
             },
           )
         }

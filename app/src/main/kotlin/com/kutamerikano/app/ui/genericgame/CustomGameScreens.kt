@@ -203,13 +203,15 @@ fun CustomGameCreateScreen(
                 put("maxP", maxP.coerceAtLeast(minP).toString())
                 put("winnerHigh", winnerHigh.toString())
                 put("endMode", endMode)
-                put("endValue", endValue.toIntOrNull()?.toString() ?: "0")
-                put("start", start.toIntOrNull()?.toString() ?: "0")
+                put("endValue", (endValue.toIntOrNull() ?: 0).coerceIn(0, 1_000_000).toString())
+                put("start", (start.toIntOrNull() ?: 0).coerceIn(-1_000_000, 1_000_000).toString())
                 put(
                   "quick",
                   GameDefinitions.encodePresetList(
                     quickRows.mapNotNull { row ->
-                      val points = row.value.toIntOrNull() ?: return@mapNotNull null
+                      val points =
+                        com.kutamerikano.app.ui.parseManualScore(row.value)
+                          ?: return@mapNotNull null
                       if (row.label.isBlank()) null else PenaltyPreset("custom_preset", row.label.trim(), points)
                     }
                   ),
@@ -218,7 +220,9 @@ fun CustomGameCreateScreen(
                   "penalties",
                   GameDefinitions.encodePresetList(
                     penaltyRows.mapNotNull { row ->
-                      val points = row.value.toIntOrNull() ?: return@mapNotNull null
+                      val points =
+                        com.kutamerikano.app.ui.parseManualScore(row.value)
+                          ?: return@mapNotNull null
                       if (row.label.isBlank()) null else PenaltyPreset("custom_preset", row.label.trim(), points)
                     }
                   ),
@@ -301,7 +305,7 @@ fun CustomGameCreateScreen(
         item {
           OutlinedTextField(
             value = endValue,
-            onValueChange = { endValue = it.filter { c -> c.isDigit() } },
+            onValueChange = { endValue = it.filter { c -> c.isDigit() }.take(7) },
             label = {
               Text(
                 if (endMode == "target") stringResource(R.string.generic_end_target)
@@ -317,7 +321,7 @@ fun CustomGameCreateScreen(
       item {
         OutlinedTextField(
           value = start,
-          onValueChange = { start = it.filter { c -> c.isDigit() || c == '-' } },
+          onValueChange = { start = com.kutamerikano.app.ui.sanitizeManualScoreInput(it) },
           label = { Text(stringResource(R.string.custom_game_start_points)) },
           singleLine = true,
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -384,7 +388,7 @@ private fun PresetEditor(
           value = row.value,
           onValueChange = { value ->
             val copy = rows.toMutableList()
-            copy[index] = row.copy(value = value.filter { c -> c.isDigit() || c == '-' })
+            copy[index] = row.copy(value = com.kutamerikano.app.ui.sanitizeManualScoreInput(value))
             onRowsChange(copy)
           },
           label = { Text(stringResource(R.string.custom_game_quick_value_hint)) },

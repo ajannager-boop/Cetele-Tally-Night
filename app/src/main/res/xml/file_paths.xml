@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <cache-path name="shared_scores" path="." />
+    <!-- Yalnızca paylaşım görsellerinin yazıldığı alt klasör (ScoreShare). -->
+    <cache-path name="shared_scores" path="shared_scores/" />
 </paths>

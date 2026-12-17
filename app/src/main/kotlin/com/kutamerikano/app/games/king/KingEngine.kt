@@ -41,10 +41,24 @@ object KingEngine {
       else -> "kingKozPoints"
     }
 
-  /** Bölümü config'teki (varsa) manuel birim puanıyla döndürür. */
+  /**
+   * Bölümün manuel birim puanının makul aralığı (kurulum stepper'larıyla
+   * aynı). Bozuk yedek/config'den gelen aşırı değer buraya clamp'lenir;
+   * böylece el toplamları taşmaz.
+   */
+  fun pointsRangeFor(sectionKey: String): IntRange =
+    when (sectionKey) {
+      EL.key, KUPA.key, ERKEK.key -> -500..0
+      KIZ.key, SONIKI.key -> -1000..0
+      RIFKI.key -> -2000..0
+      else -> 0..500 // koz
+    }
+
+  /** Bölümü config'teki (varsa) manuel birim puanıyla döndürür (makul aralığa clamp'li). */
   fun sectionWithPoints(section: KingSection, config: Map<String, String>): KingSection =
-    config[pointsConfigKey(section.key)]?.toIntOrNull()?.let { section.copy(unitPoints = it) }
-      ?: section
+    config[pointsConfigKey(section.key)]?.toIntOrNull()?.let {
+      section.copy(unitPoints = it.coerceIn(pointsRangeFor(section.key)))
+    } ?: section
 
   /** Bir elin dört oyuncuya dağıtacağı beklenen toplam puan. */
   fun expectedHandTotal(section: KingSection): Int =
@@ -78,6 +92,9 @@ object KingEngine {
    * bir turun (6 ceza + 4 koz) genel toplamı 0'dır.
    */
   fun buildSequence(playerCount: Int): List<KingRoundDef> {
+    // Oyuncu sayısı bozuksa (0/negatif) mod sıfıra bölme crash'i yerine
+    // boş sıra döner; çağıranlar getOrNull ile zaten güvenli.
+    if (playerCount <= 0) return emptyList()
     val defs = mutableListOf<KingRoundDef>()
     var seat = 0
     var kozTaker = 0
@@ -104,9 +121,11 @@ object KingEngine {
     return defs
   }
 
-  /** COUNTS bölümlerinde sayı → puan dönüşümü. */
+  /** COUNTS bölümlerinde sayı → puan dönüşümü. El sayısı 0..13'e clamp'lenir. */
   fun scoresForCounts(section: KingSection, countsByPlayerId: Map<Long, Int>): Map<Long, Int> =
-    countsByPlayerId.mapValues { (_, count) -> count * section.unitPoints }
+    countsByPlayerId.mapValues { (_, count) ->
+      count.coerceIn(0, 13) * section.unitPoints.coerceIn(pointsRangeFor(section.key))
+    }
 
   /** COUNTS bölümünde toplam doğrulaması (uyarı amaçlı; kayıt engellenmez). */
   fun countsTotalIsValid(section: KingSection, countsByPlayerId: Map<Long, Int>): Boolean =
@@ -155,6 +174,7 @@ object KingEngine {
     playedSelections: List<Pair<Int, String>>,
     playerCount: Int,
   ): Map<Int, Pair<Int, Int>> {
+    if (playerCount <= 0) return emptyMap()
     val rights = (0 until playerCount).associateWith { 3 to 2 }.toMutableMap()
     playedSelections.forEach { (seat, key) ->
       val (ceza, koz) = rights[seat] ?: (3 to 2)

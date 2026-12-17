@@ -96,7 +96,7 @@ fun GuideScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 if (expanded == type) Icons.Rounded.KeyboardArrowUp
                 else Icons.Rounded.KeyboardArrowDown,
                 contentDescription = null,
-                tint = com.kutamerikano.app.ui.theme.BrandGold,
+                tint = com.kutamerikano.app.ui.design.brandGoldTextColor(),
               )
             }
             if (expanded == type) {
@@ -121,7 +121,7 @@ private fun GuideBody(body: String) {
         Text(
           trimmed.removeSuffix(":"),
           style = MaterialTheme.typography.titleSmall,
-          color = com.kutamerikano.app.ui.theme.BrandGold,
+          color = com.kutamerikano.app.ui.design.brandGoldTextColor(),
           modifier = Modifier.padding(top = 8.dp),
         )
       } else {

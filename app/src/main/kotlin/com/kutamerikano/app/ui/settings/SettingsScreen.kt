@@ -55,7 +55,9 @@ import com.kutamerikano.app.core.data.ThemeSetting
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.kutamerikano.app.ui.design.BrandCard
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -114,9 +116,14 @@ fun SettingsScreen(
     rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
       if (uri != null) {
         scope.launch {
+          // Dosya yazımı ana thread'de yapılmaz.
           val ok = runCatching {
             val json = backupRepository.exportBackupJson()
-            context.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+            withContext(Dispatchers.IO) {
+              val out = context.contentResolver.openOutputStream(uri)
+                ?: throw java.io.IOException("cannot open backup file")
+              out.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+            }
             true
           }.getOrDefault(false)
           backupMessage = if (ok) backupExportDoneText else backupErrorText
@@ -129,7 +136,9 @@ fun SettingsScreen(
         scope.launch {
           // Boyut sınırı okuma sırasında uygulanır; devasa dosya belleğe alınmaz.
           // null sonuç = sınır aşıldı, exception = okuma hatası.
+          // Dosya okuma ana thread'de yapılmaz.
           val result = runCatching {
+            withContext(Dispatchers.IO) {
             val input =
               context.contentResolver.openInputStream(uri)
                 ?: throw java.io.IOException("cannot open backup file")
@@ -149,6 +158,7 @@ fun SettingsScreen(
                 }
               }
               if (tooLarge) null else out.toString(Charsets.UTF_8.name())
+            }
             }
           }
           val text = result.getOrNull()

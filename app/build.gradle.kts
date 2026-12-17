@@ -124,6 +124,9 @@ dependencies {
   // Local tests: jUnit, coroutines, Android runner
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)
+  // BackupManager ayrıştırma testleri: android.jar'daki org.json stub'ı
+  // çalışmadığı için gerçek org.json yalnız test classpath'ine girer.
+  testImplementation(libs.org.json)
 
   // Instrumented tests: jUnit rules and runners
   androidTestImplementation(libs.androidx.test.core)

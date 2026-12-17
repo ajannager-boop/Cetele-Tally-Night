@@ -463,8 +463,8 @@ private fun GenericOptions(
           title = stringResource(R.string.okey101_kafa_title),
           options =
             listOf(
-              "off" to stringResource(R.string.common_cancel),
-              "on" to stringResource(R.string.common_ok),
+              "off" to stringResource(R.string.kut_off),
+              "on" to stringResource(R.string.kut_on),
             ),
           selectedKey = config["kafa"] ?: "off",
           onSelect = { onChange("kafa", it) },
@@ -603,8 +603,8 @@ private fun GenericOptions(
         title = stringResource(R.string.okey_indicator_title),
         options =
           listOf(
-            "on" to stringResource(R.string.common_ok),
-            "off" to stringResource(R.string.common_cancel),
+            "on" to stringResource(R.string.kut_on),
+            "off" to stringResource(R.string.kut_off),
           ),
         selectedKey = config["indicator"] ?: "on",
         onSelect = { onChange("indicator", it) },
@@ -725,7 +725,7 @@ private fun GenericOptions(
                   config["zeroFixedPoints"]?.toIntOrNull() ?: 10 * batakScale,
                 ),
               BatakEngine.ZERO_BID to stringResource(R.string.batak_zero_bid),
-              BatakEngine.ZERO_OFF to stringResource(R.string.common_cancel),
+              BatakEngine.ZERO_OFF to stringResource(R.string.kut_off),
             ),
           selectedKey = batakZeroMode,
           onSelect = { value ->
@@ -763,8 +763,8 @@ private fun GenericOptions(
             title = stringResource(R.string.batak_over_penalty_title),
             options =
               listOf(
-                "off" to stringResource(R.string.common_cancel),
-                "on" to stringResource(R.string.common_ok),
+                "off" to stringResource(R.string.kut_off),
+                "on" to stringResource(R.string.kut_on),
               ),
             // Yeni oyun varsayılanı açık (defaultsFor); panelde anahtarsız
             // eski oturumlar kapalı devam eder.

@@ -125,6 +125,8 @@
     <string name="kut_ready_first_speaker">İlk konuşmacı</string>
     <string name="kut_on">Açık</string>
     <string name="kut_off">Kapalı</string>
+    <string name="kut_move_up">Yukarı taşı</string>
+    <string name="kut_move_down">Aşağı taşı</string>
     <string name="kut_start_game">Oyunu Başlat</string>
     <string name="kut_continue">Devam Et</string>
     <string name="kut_round_format">Oyun %1$d / %2$d</string>

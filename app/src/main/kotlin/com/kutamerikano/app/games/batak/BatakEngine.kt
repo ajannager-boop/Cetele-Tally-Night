@@ -19,6 +19,12 @@ object BatakEngine {
   const val ZERO_FIXED = "fixed" // sabit: −10 × ölçek
   const val ZERO_BID = "bid" // ihale/söz kadar: −ihale × ölçek
 
+  // Config'ten gelen manuel puanların makul sınırları (kurulumla aynı).
+  const val MAX_OTHERS_PER_TRICK = 50
+  const val MAX_ZERO_FIXED_POINTS = 500
+  const val MAX_BID_POINTS = 160
+  const val MAX_EL = 16
+
   fun expectedHandTotal(mode: String): Int = if (mode == MODE_GOMMELI) 16 else 13
 
   fun handTotalIsValid(mode: String, elByPlayerId: Map<Long, Int>): Boolean =
@@ -48,7 +54,9 @@ object BatakEngine {
     val needed = if (mode == MODE_GOMMELI) 2 else 1
     if (el >= needed) return 0
     // Sabit ceza mutlak puandır; ayarlanmamışsa eski değer (10 × ölçek) geçerlidir.
-    return if (zeroMode == ZERO_BID) -bidEl * scale else -(zeroFixedPoints ?: 10 * scale)
+    // Negatif/aşırı config değeri cezayı ödüle çevirmesin diye clamp'lenir.
+    val fixed = (zeroFixedPoints ?: 10 * scale).coerceIn(0, MAX_ZERO_FIXED_POINTS)
+    return if (zeroMode == ZERO_BID) -bidEl * scale else -fixed
   }
 
   /**
@@ -74,20 +82,22 @@ object BatakEngine {
   ): Map<Long, Int> {
     val scale = if (profile == PROFILE_10X) 10 else 1
     val effectiveZeroMode = if (!zeroPenaltyEnabled) ZERO_OFF else zeroMode
-    if (mode == MODE_KOZ_MACA || bidderId == null || bidderId !in elByPlayerId) {
+    val safeOthers = othersPerTrick?.coerceIn(0, MAX_OTHERS_PER_TRICK)
+    val safeEl = elByPlayerId.mapValues { (_, el) -> el.coerceIn(0, MAX_EL) }
+    if (mode == MODE_KOZ_MACA || bidderId == null || bidderId !in safeEl) {
       // İhalesiz (sözsüz) Koz Maça: herkes aldığı el kadar yazar (10'luk birim)
-      return elByPlayerId.mapValues { (_, el) -> el * 10 }
+      return safeEl.mapValues { (_, el) -> el * 10 }
     }
-    val bidEl = bidPoints / 10
-    val bidderEl = elByPlayerId.getValue(bidderId)
+    val bidEl = bidPoints.coerceIn(0, MAX_BID_POINTS) / 10
+    val bidderEl = safeEl.getValue(bidderId)
     val made = bidderEl >= bidEl
-    return elByPlayerId.mapValues { (playerId, el) ->
+    return safeEl.mapValues { (playerId, el) ->
       val base =
         when {
           playerId == bidderId && made ->
             if (profile == PROFILE_10X) bidEl * 10 + (bidderEl - bidEl) else bidderEl
           playerId == bidderId -> -bidEl * scale
-          else -> el * (othersPerTrick ?: scale)
+          else -> el * (safeOthers ?: scale)
         }
       val zeroPenalty =
         if (playerId != bidderId) {
@@ -118,11 +128,16 @@ object BatakEngine {
   ): Map<Long, Int> {
     val scale = if (profile == PROFILE_10X) 10 else 1
     val effectiveZeroMode = if (!zeroPenaltyEnabled) ZERO_OFF else zeroMode
+    val safeOthers = othersPerTrick?.coerceIn(0, MAX_OTHERS_PER_TRICK)
+    val safeEl = elByPlayerId.mapValues { (_, el) -> el.coerceIn(0, MAX_EL) }
+    // Eşli hesap yalnız tam 4 kişide anlamlıdır; liste boyutu farklıysa
+    // (bozuk oturum) crash yerine herkes 0 yazar.
+    if (playerIdsSeatOrder.size != 4) return safeEl.mapValues { 0 }
     val bidderSeat = playerIdsSeatOrder.indexOf(bidderId)
     val partnerId = if (bidderSeat >= 0) playerIdsSeatOrder[(bidderSeat + 2) % 4] else null
     val bidderTeamIds = setOfNotNull(bidderId, partnerId)
-    val bidEl = bidPoints / 10
-    val teamEl = bidderTeamIds.sumOf { elByPlayerId[it] ?: 0 }
+    val bidEl = bidPoints.coerceIn(0, MAX_BID_POINTS) / 10
+    val teamEl = bidderTeamIds.sumOf { safeEl[it] ?: 0 }
     val made = teamEl >= bidEl
     val teamScore =
       if (made) {
@@ -132,15 +147,15 @@ object BatakEngine {
       }
     // Yandan batma takım bazlıdır: rakip takımın toplamı 0 else ceza yok (bireysel 0 el cezalanmaz).
     val opponentTeamEl =
-      playerIdsSeatOrder.filter { it !in bidderTeamIds }.sumOf { elByPlayerId[it] ?: 0 }
+      playerIdsSeatOrder.filter { it !in bidderTeamIds }.sumOf { safeEl[it] ?: 0 }
     val defenderScore =
-      if (defenderTeamTotal) opponentTeamEl * (othersPerTrick ?: scale) else null
-    return elByPlayerId.mapValues { (playerId, el) ->
+      if (defenderTeamTotal) opponentTeamEl * (safeOthers ?: scale) else null
+    return safeEl.mapValues { (playerId, el) ->
       val base =
         when {
           playerId in bidderTeamIds -> teamScore
           defenderScore != null -> defenderScore
-          else -> el * (othersPerTrick ?: scale)
+          else -> el * (safeOthers ?: scale)
         }
       val zeroPenalty =
         if (playerId !in bidderTeamIds && opponentTeamEl == 0) {
@@ -160,7 +175,8 @@ object BatakEngine {
     contractByPlayerId: Map<Long, Int>,
     overPenalty: Boolean = false,
   ): Map<Long, Int> =
-    elByPlayerId.mapValues { (playerId, el) ->
+    elByPlayerId.mapValues { (playerId, rawEl) ->
+      val el = rawEl.coerceIn(0, 13)
       val contract = (contractByPlayerId[playerId] ?: 1).coerceIn(1, 13)
       when {
         overPenalty && el >= contract + 3 -> -contract * 10

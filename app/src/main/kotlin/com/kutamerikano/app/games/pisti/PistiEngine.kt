@@ -18,17 +18,23 @@ object PistiEngine {
       4 * ace + 4 * jack + sinek2 + karo10 + if (mostCardsAwarded) mostCards else 0
   }
 
-  /** Config'teki manuel puanları okur; anahtar yoksa yaygın değer geçerlidir. */
+  /**
+   * Config'teki manuel puanları okur; anahtar yoksa yaygın değer geçerlidir.
+   * Değerler kurulum stepper aralıklarına clamp'lenir (bozuk config taşma
+   * ya da negatif puan üretemez).
+   */
   fun pointsFromConfig(config: Map<String, String>): Points {
     val defaults = Points()
+    fun read(key: String, default: Int, range: IntRange): Int =
+      (config[key]?.toIntOrNull() ?: default).coerceIn(range)
     return Points(
-      pisti = config["pistiPoints"]?.toIntOrNull() ?: defaults.pisti,
-      valePisti = config["pistiValePoints"]?.toIntOrNull() ?: defaults.valePisti,
-      ace = config["pistiAcePoints"]?.toIntOrNull() ?: defaults.ace,
-      jack = config["pistiJackPoints"]?.toIntOrNull() ?: defaults.jack,
-      sinek2 = config["pistiSinek2Points"]?.toIntOrNull() ?: defaults.sinek2,
-      karo10 = config["pistiKaro10Points"]?.toIntOrNull() ?: defaults.karo10,
-      mostCards = config["pistiMostCardsPoints"]?.toIntOrNull() ?: defaults.mostCards,
+      pisti = read("pistiPoints", defaults.pisti, 0..100),
+      valePisti = read("pistiValePoints", defaults.valePisti, 0..200),
+      ace = read("pistiAcePoints", defaults.ace, 0..20),
+      jack = read("pistiJackPoints", defaults.jack, 0..20),
+      sinek2 = read("pistiSinek2Points", defaults.sinek2, 0..50),
+      karo10 = read("pistiKaro10Points", defaults.karo10, 0..50),
+      mostCards = read("pistiMostCardsPoints", defaults.mostCards, 0..50),
     )
   }
 
@@ -69,13 +75,13 @@ object PistiEngine {
   }
 
   fun scoreSide(input: SideInput, points: Points = Points()): Int =
-    input.pistiCount.coerceAtLeast(0) * points.pisti +
-      input.valePistiCount.coerceAtLeast(0) * points.valePisti +
-      input.aceCount.coerceIn(0, 4) * points.ace +
-      input.jackCount.coerceIn(0, 4) * points.jack +
-      (if (input.hasSinek2) points.sinek2 else 0) +
-      (if (input.hasKaro10) points.karo10 else 0) +
-      (if (input.mostCards) points.mostCards else 0)
+    input.pistiCount.coerceIn(0, 26) * points.pisti.coerceIn(0, 100) +
+      input.valePistiCount.coerceIn(0, 2) * points.valePisti.coerceIn(0, 200) +
+      input.aceCount.coerceIn(0, 4) * points.ace.coerceIn(0, 20) +
+      input.jackCount.coerceIn(0, 4) * points.jack.coerceIn(0, 20) +
+      (if (input.hasSinek2) points.sinek2.coerceIn(0, 50) else 0) +
+      (if (input.hasKaro10) points.karo10.coerceIn(0, 50) else 0) +
+      (if (input.mostCards) points.mostCards.coerceIn(0, 50) else 0)
 
   /** Kaydı engelleyen doğrulama hataları; boş küme = kayıt geçerli. */
   enum class ValidationError {

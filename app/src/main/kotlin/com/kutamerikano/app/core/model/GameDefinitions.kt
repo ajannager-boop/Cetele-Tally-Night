@@ -131,7 +131,7 @@ object GameDefinitions {
       GameType.BATAK -> if (config["mode"] == BatakEngine.MODE_GOMMELI) 3 else 4
       GameType.PISTI -> if (config["mode"] == "teams") 4 else 2
       GameType.TAVLA -> 2
-      GameType.CUSTOM -> config["minP"]?.toIntOrNull() ?: 2
+      GameType.CUSTOM -> (config["minP"]?.toIntOrNull() ?: 2).coerceIn(1, 20)
       else -> 2
     }
 
@@ -141,7 +141,7 @@ object GameDefinitions {
       GameType.BATAK -> if (config["mode"] == BatakEngine.MODE_GOMMELI) 3 else 4
       GameType.PISTI -> if (config["mode"] == "teams") 4 else 2
       GameType.TAVLA -> 2
-      GameType.CUSTOM -> config["maxP"]?.toIntOrNull() ?: 8
+      GameType.CUSTOM -> (config["maxP"]?.toIntOrNull() ?: 8).coerceIn(1, 20)
       else -> 4
     }
 
@@ -179,6 +179,9 @@ object GameDefinitions {
 
   /** Sabit el sayısı varsa toplam tur sayısı; hedef/serbest oyunda 0. */
   fun expectedRounds(type: GameType, config: Map<String, String>): Int =
+    expectedRoundsRaw(type, config).coerceIn(0, 1000)
+
+  private fun expectedRoundsRaw(type: GameType, config: Map<String, String>): Int =
     when (type) {
       GameType.KING -> 20
       GameType.OKEY_101 -> config["hands"]?.toIntOrNull() ?: 5
@@ -199,7 +202,9 @@ object GameDefinitions {
   fun targetPoints(type: GameType, config: Map<String, String>): Int =
     when (type) {
       GameType.BATAK, GameType.PISTI, GameType.TAVLA, GameType.CUSTOM ->
-        if (config["endMode"] == "target") config["endValue"]?.toIntOrNull() ?: 0 else 0
+        if (config["endMode"] == "target") {
+          (config["endValue"]?.toIntOrNull() ?: 0).coerceIn(0, 1_000_000)
+        } else 0
       else -> 0
     }
 
@@ -252,7 +257,7 @@ object GameDefinitions {
   fun penaltyPresets(type: GameType, config: Map<String, String>): List<PenaltyPreset> =
     when (type) {
       GameType.OKEY_101 -> {
-        val pts = config["penaltyPoints"]?.toIntOrNull() ?: 101
+        val pts = (config["penaltyPoints"]?.toIntOrNull() ?: 101).coerceIn(0, 1000)
         listOf(
           PenaltyPreset("islek_tas", "islek_tas", pts),
           PenaltyPreset("okey_atma", "okey_atma", pts),
@@ -278,8 +283,13 @@ object GameDefinitions {
       val idx = part.lastIndexOf('|')
       if (idx <= 0) null
       else {
-        val points = part.substring(idx + 1).toIntOrNull() ?: return@mapNotNull null
-        PenaltyPreset(typeKey = "custom_preset", label = part.substring(0, idx), points = points)
+        // Long ile oku: Int taşan değer sessizce düşmesin, clamp'lensin.
+        val points = part.substring(idx + 1).toLongOrNull() ?: return@mapNotNull null
+        PenaltyPreset(
+          typeKey = "custom_preset",
+          label = part.substring(0, idx),
+          points = points.coerceIn(-1_000_000L, 1_000_000L).toInt(),
+        )
       }
     }
   }

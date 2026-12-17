@@ -83,7 +83,11 @@ import com.kutamerikano.app.games.king.KingEngine
 import com.kutamerikano.app.games.pisti.PistiEngine
 import com.kutamerikano.app.games.tileokey.TileOkeyScoring
 import com.kutamerikano.app.games.tavla.TavlaEngine
+import com.kutamerikano.app.ui.MAX_MANUAL_SCORE
 import com.kutamerikano.app.ui.kut.KutAvatar
+import com.kutamerikano.app.ui.parseManualScore
+import com.kutamerikano.app.ui.sanitizeManualScoreInput
+import com.kutamerikano.app.ui.sanitizeRemainingInput
 import com.kutamerikano.app.util.shareScoreSnapshot
 import androidx.compose.ui.platform.LocalContext
 import com.kutamerikano.app.ui.design.BrandCard
@@ -102,6 +106,7 @@ fun GenericGameScreen(
   modifier: Modifier = Modifier,
 ) {
   val state by viewModel.uiState.collectAsStateWithLifecycle()
+  val busy by viewModel.actionInProgress.collectAsStateWithLifecycle()
   val snapshot = state.snapshot
   val appContext = androidx.compose.ui.platform.LocalContext.current
   val feedback = rememberGameFeedback()
@@ -174,6 +179,7 @@ fun GenericGameScreen(
           kingMade = state.kingMade,
           onHome = onExitHome,
           onRematch = { viewModel.rematch {} },
+          rematchEnabled = !busy,
           modifier = Modifier.padding(innerPadding),
         )
       }
@@ -546,6 +552,7 @@ private fun PenaltiesSection(
   presets: List<PenaltyPreset>,
 ) {
   val currentRound = snapshot.rounds.lastOrNull { it.roundIndex == roundIndex }
+  val busy by viewModel.actionInProgress.collectAsStateWithLifecycle()
   val feedback = rememberGameFeedback()
   var deleteTarget by remember {
     mutableStateOf<com.kutamerikano.app.core.data.PenaltyEntryEntity?>(null)
@@ -570,7 +577,7 @@ private fun PenaltiesSection(
             modifier =
               Modifier.heightIn(min = 48.dp)
                 .semantics { role = Role.Button }
-                .clickable {
+                .clickable(enabled = !busy) {
                   feedback.play(GameFeedbackKind.PENALTY)
                   viewModel.addPenalty(player.id, preset.typeKey, preset.label, preset.points)
                 },
@@ -651,6 +658,8 @@ private fun SimpleScorePanel(
   val localTexts = texts ?: remember(roundIndex) {
     mutableStateMapOf<Long, String>().apply { players.forEach { put(it.id, "") } }
   }
+  val busy by viewModel.actionInProgress.collectAsStateWithLifecycle()
+  val scoresValid = players.all { parseManualScore(localTexts[it.id] ?: "") != null }
   Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
     players.forEach { player ->
       Row(
@@ -663,10 +672,11 @@ private fun SimpleScorePanel(
         OutlinedTextField(
           value = localTexts[player.id] ?: "",
           onValueChange = { value ->
-            val filtered = value.filter { it.isDigit() || it == '-' }
+            val filtered = sanitizeManualScoreInput(value)
             localTexts[player.id] = filtered
             onTextChange?.invoke(player.id, filtered)
           },
+          isError = parseManualScore(localTexts[player.id] ?: "") == null,
           label = { Text(stringResource(R.string.generic_score_hint)) },
           singleLine = true,
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -703,9 +713,10 @@ private fun SimpleScorePanel(
     }
     Button(
       onClick = {
-        val scores = players.associate { it.id to (localTexts[it.id]?.toIntOrNull() ?: 0) }
+        val scores = players.associate { it.id to (parseManualScore(localTexts[it.id] ?: "") ?: 0) }
         viewModel.saveHand(scores, emptyMap())
       },
+      enabled = scoresValid && !busy,
       modifier = Modifier.fillMaxWidth(),
     ) {
       Icon(Icons.Rounded.Check, contentDescription = null)
@@ -721,6 +732,8 @@ private fun CustomScorePanel(viewModel: GenericGameViewModel, snapshot: GenericS
   val texts = remember(roundIndex) {
     mutableStateMapOf<Long, String>().apply { players.forEach { put(it.id, "") } }
   }
+  val busy by viewModel.actionInProgress.collectAsStateWithLifecycle()
+  val scoresValid = players.all { parseManualScore(texts[it.id] ?: "") != null }
   Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
     players.forEach { player ->
       Row(
@@ -732,7 +745,8 @@ private fun CustomScorePanel(viewModel: GenericGameViewModel, snapshot: GenericS
         Text(player.fullName, modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
         OutlinedTextField(
           value = texts[player.id] ?: "",
-          onValueChange = { texts[player.id] = it.filter { c -> c.isDigit() || c == '-' } },
+          onValueChange = { texts[player.id] = sanitizeManualScoreInput(it) },
+          isError = parseManualScore(texts[player.id] ?: "") == null,
           label = { Text(stringResource(R.string.generic_score_hint)) },
           singleLine = true,
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -752,8 +766,9 @@ private fun CustomScorePanel(viewModel: GenericGameViewModel, snapshot: GenericS
                 Modifier.heightIn(min = 48.dp)
                   .semantics { role = Role.Button }
                   .clickable {
-                  val current = texts[player.id]?.toIntOrNull() ?: 0
-                  texts[player.id] = (current + preset.points).toString()
+                  val current = parseManualScore(texts[player.id] ?: "") ?: 0
+                  texts[player.id] =
+                    (current + preset.points).coerceIn(-MAX_MANUAL_SCORE, MAX_MANUAL_SCORE).toString()
                 },
             ) {
               Text(
@@ -768,9 +783,10 @@ private fun CustomScorePanel(viewModel: GenericGameViewModel, snapshot: GenericS
     }
     Button(
       onClick = {
-        val scores = players.associate { it.id to (texts[it.id]?.toIntOrNull() ?: 0) }
+        val scores = players.associate { it.id to (parseManualScore(texts[it.id] ?: "") ?: 0) }
         viewModel.saveHand(scores, emptyMap())
       },
+      enabled = scoresValid && !busy,
       modifier = Modifier.fillMaxWidth(),
     ) {
       Icon(Icons.Rounded.Check, contentDescription = null)
@@ -781,6 +797,7 @@ private fun CustomScorePanel(viewModel: GenericGameViewModel, snapshot: GenericS
 
 @Composable
 private fun Okey101Panel(viewModel: GenericGameViewModel, snapshot: GenericSessionSnapshot, roundIndex: Int) {
+  val busy by viewModel.actionInProgress.collectAsStateWithLifecycle()
   val players = snapshot.playersSeatOrder
   var finisherId by remember(roundIndex) { mutableStateOf<Long?>(null) }
   var finishType by remember(roundIndex) { mutableStateOf(TileOkeyScoring.FINISH_NORMAL) }
@@ -812,7 +829,10 @@ private fun Okey101Panel(viewModel: GenericGameViewModel, snapshot: GenericSessi
       finisherId = finisherId,
       finishType = finishType,
       statusByPlayerId = statusByPlayer,
-      remainingByPlayerId = players.associate { it.id to (remainingByPlayer[it.id]?.toIntOrNull() ?: 0) },
+      remainingByPlayerId =
+        players.associate {
+          it.id to (remainingByPlayer[it.id]?.toIntOrNull() ?: 0).coerceIn(0, TileOkeyScoring.MAX_REMAINING)
+        },
       jokerLeftIds = emptySet(),
       playerIds = players.map { it.id },
       partnerId = partnerId,
@@ -894,7 +914,7 @@ private fun Okey101Panel(viewModel: GenericGameViewModel, snapshot: GenericSessi
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
               OutlinedTextField(
                 value = remainingByPlayer[player.id] ?: "0",
-                onValueChange = { remainingByPlayer[player.id] = it.filter { c -> c.isDigit() } },
+                onValueChange = { remainingByPlayer[player.id] = sanitizeRemainingInput(it) },
                 label = { Text(stringResource(R.string.okey101_remaining_label)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -928,6 +948,7 @@ private fun Okey101Panel(viewModel: GenericGameViewModel, snapshot: GenericSessi
           }
         viewModel.saveHand(scores, meta)
       },
+      enabled = !busy,
       modifier = Modifier.fillMaxWidth(),
     ) {
       Icon(Icons.Rounded.Check, contentDescription = null)
@@ -957,6 +978,7 @@ private fun QuickChip(label: String, onClick: () -> Unit) {
 
 @Composable
 private fun ClassicOkeyPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionSnapshot, roundIndex: Int) {
+  val busy by viewModel.actionInProgress.collectAsStateWithLifecycle()
   val players = snapshot.playersSeatOrder
   val config = snapshot.config
   var finisherId by remember(roundIndex) { mutableStateOf<Long?>(null) }
@@ -1027,6 +1049,7 @@ private fun ClassicOkeyPanel(viewModel: GenericGameViewModel, snapshot: GenericS
           }
         viewModel.saveHand(scores, meta)
       },
+      enabled = !busy,
       modifier = Modifier.fillMaxWidth(),
     ) {
       Icon(Icons.Rounded.Check, contentDescription = null)
@@ -1037,6 +1060,7 @@ private fun ClassicOkeyPanel(viewModel: GenericGameViewModel, snapshot: GenericS
 
 @Composable
 private fun KingPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionSnapshot, roundIndex: Int) {
+  val busy by viewModel.actionInProgress.collectAsStateWithLifecycle()
   val players = snapshot.playersSeatOrder
   val def = KingEngine.buildSequence(players.size).getOrNull(roundIndex - 1)
   if (def == null) return
@@ -1170,7 +1194,7 @@ private fun KingPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionS
       val texts = remember(roundIndex) {
         mutableStateMapOf<Long, String>().apply { players.forEach { put(it.id, "0") } }
       }
-      val total = players.sumOf { texts[it.id]?.toIntOrNull() ?: 0 }
+      val total = players.sumOf { (texts[it.id]?.toIntOrNull() ?: 0).coerceIn(0, 13) }
       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         players.forEach { player ->
           Row(
@@ -1181,8 +1205,8 @@ private fun KingPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionS
             KutAvatar(player, sizeDp = 36)
             Text(player.fullName, modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
             Stepper(
-              value = texts[player.id]?.toIntOrNull() ?: 0,
-              onChange = { texts[player.id] = it.toString() },
+              value = (texts[player.id]?.toIntOrNull() ?: 0).coerceIn(0, 13),
+              onChange = { texts[player.id] = it.coerceIn(0, 13).toString() },
               label = "${player.fullName} ${stringResource(kingSectionRes(section.key))}",
             )
           }
@@ -1195,7 +1219,8 @@ private fun KingPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionS
         }
         var confirmMismatch by remember(roundIndex) { mutableStateOf(false) }
         fun saveCounts() {
-          val counts = players.associate { it.id to (texts[it.id]?.toIntOrNull() ?: 0) }
+          val counts =
+            players.associate { it.id to (texts[it.id]?.toIntOrNull() ?: 0).coerceIn(0, 13) }
           val scores = KingEngine.scoresForCounts(section, counts)
           val meta =
             buildMap {
@@ -1216,6 +1241,7 @@ private fun KingPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionS
             // önce onay diyaloğu gösterilir.
             if (total != section.expectedTotal) confirmMismatch = true else saveCounts()
           },
+          enabled = !busy,
           modifier = Modifier.fillMaxWidth(),
         ) {
           Icon(Icons.Rounded.Check, contentDescription = null)
@@ -1273,7 +1299,7 @@ private fun KingPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionS
               )
             }
           },
-          enabled = selected != null,
+          enabled = selected != null && !busy,
           modifier = Modifier.fillMaxWidth(),
         ) {
           Icon(Icons.Rounded.Check, contentDescription = null)
@@ -1316,7 +1342,7 @@ private fun KingPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionS
               )
             }
           },
-          enabled = twelfth != null && thirteenth != null,
+          enabled = twelfth != null && thirteenth != null && !busy,
           modifier = Modifier.fillMaxWidth(),
         ) {
           Icon(Icons.Rounded.Check, contentDescription = null)
@@ -1329,6 +1355,7 @@ private fun KingPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionS
 
 @Composable
 private fun BatakPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionSnapshot, roundIndex: Int) {
+  val busy by viewModel.actionInProgress.collectAsStateWithLifecycle()
   val players = snapshot.playersSeatOrder
   val config = snapshot.config
   val mode = config["mode"] ?: BatakEngine.MODE_AUCTION
@@ -1558,7 +1585,7 @@ private fun BatakPanel(viewModel: GenericGameViewModel, snapshot: GenericSession
       },
       // İmkânsız el toplamı (13/16 değil) kaydedilemez.
       enabled =
-        totalHands == expected && (mode == BatakEngine.MODE_KOZ_MACA || bidderId != null),
+        !busy && totalHands == expected && (mode == BatakEngine.MODE_KOZ_MACA || bidderId != null),
       modifier = Modifier.fillMaxWidth(),
     ) {
       Icon(Icons.Rounded.Check, contentDescription = null)
@@ -1569,6 +1596,7 @@ private fun BatakPanel(viewModel: GenericGameViewModel, snapshot: GenericSession
 
 @Composable
 private fun PistiPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionSnapshot, roundIndex: Int) {
+  val busy by viewModel.actionInProgress.collectAsStateWithLifecycle()
   val players = snapshot.playersSeatOrder
   val teams = GameDefinitions.isTeams(GameType.PISTI, snapshot.config)
   val sideCount = if (teams) 2 else players.size
@@ -1752,7 +1780,7 @@ private fun PistiPanel(viewModel: GenericGameViewModel, snapshot: GenericSession
           }.joinToString(";")
         viewModel.saveHand(scores, mapOf("sides" to meta))
       },
-      enabled = validationErrors.isEmpty(),
+      enabled = validationErrors.isEmpty() && !busy,
       modifier = Modifier.fillMaxWidth(),
     ) {
       Icon(Icons.Rounded.Check, contentDescription = null)
@@ -1763,6 +1791,7 @@ private fun PistiPanel(viewModel: GenericGameViewModel, snapshot: GenericSession
 
 @Composable
 private fun TavlaPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionSnapshot, roundIndex: Int) {
+  val busy by viewModel.actionInProgress.collectAsStateWithLifecycle()
   val players = snapshot.playersSeatOrder
   val config = snapshot.config
   // Kazanan preselect edilmez: önceki elin kazananının yanlışlıkla tekrar yazılmasını önler.
@@ -1852,7 +1881,7 @@ private fun TavlaPanel(viewModel: GenericGameViewModel, snapshot: GenericSession
           },
         )
       },
-      enabled = winnerId != null,
+      enabled = winnerId != null && !busy,
       modifier = Modifier.fillMaxWidth(),
     ) {
       Icon(Icons.Rounded.Check, contentDescription = null)
@@ -1968,6 +1997,7 @@ internal fun GenericResultContent(
   kingMade: Boolean,
   onHome: () -> Unit,
   onRematch: () -> Unit,
+  rematchEnabled: Boolean = true,
   modifier: Modifier = Modifier,
 ) {
   val type = snapshot.gameType
@@ -2097,7 +2127,7 @@ internal fun GenericResultContent(
         OutlinedButton(onClick = onHome, modifier = Modifier.weight(1f)) {
           Text(stringResource(R.string.generic_home_button))
         }
-        Button(onClick = onRematch, modifier = Modifier.weight(1f)) {
+        Button(onClick = onRematch, enabled = rematchEnabled, modifier = Modifier.weight(1f)) {
           Text(stringResource(R.string.generic_rematch))
         }
       }

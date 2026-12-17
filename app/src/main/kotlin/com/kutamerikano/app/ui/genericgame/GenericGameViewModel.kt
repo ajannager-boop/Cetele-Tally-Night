@@ -1,5 +1,6 @@
 package com.kutamerikano.app.ui.genericgame
 
+import android.database.sqlite.SQLiteConstraintException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kutamerikano.app.core.data.CustomGameRepository
@@ -10,6 +11,7 @@ import com.kutamerikano.app.core.data.PlayerRepository
 import com.kutamerikano.app.core.model.GameDefinitions
 import com.kutamerikano.app.core.model.GameType
 import com.kutamerikano.app.games.king.KingEngine
+import com.kutamerikano.app.ui.DoubleTapGuard
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -47,9 +49,11 @@ data class GenericGameUiState(
 /** Başlangıç puanı ofseti (yalnızca bilgi amaçlı gösterim + bitiş kontrolü). */
 fun startOffset(type: GameType, config: Map<String, String>): Int =
   when (type) {
-    GameType.CUSTOM -> config["start"]?.toIntOrNull() ?: 0
+    GameType.CUSTOM -> (config["start"]?.toIntOrNull() ?: 0).coerceIn(-1_000_000, 1_000_000)
     GameType.OKEY_CLASSIC ->
-      if (config["endMode"] == "race") config["startPoints"]?.toIntOrNull() ?: 0 else 0
+      if (config["endMode"] == "race") {
+        (config["startPoints"]?.toIntOrNull() ?: 0).coerceIn(0, 1_000_000)
+      } else 0
     else -> 0
   }
 
@@ -63,6 +67,14 @@ class GenericGameViewModel(
   private val gameState = MutableStateFlow(GenericGameUiState())
   private var loadJob: kotlinx.coroutines.Job? = null
   private var startInProgress = false
+
+  /**
+   * Yazma işlemleri (el kaydı, ceza, rövanş, geri al, bitir) için çift
+   * dokunma koruması: biri sürerken ikinci çağrı yok sayılır; arayüz
+   * [actionInProgress] ile butonları devre dışı bırakır.
+   */
+  private val actionGuard = DoubleTapGuard()
+  val actionInProgress: StateFlow<Boolean> = actionGuard.inProgress
 
   val setupState: StateFlow<GenericSetupUiState> =
     combine(playerRepository.players, rawSetup) { players, state ->
@@ -201,10 +213,24 @@ class GenericGameViewModel(
   fun addPenalty(playerId: Long, typeKey: String, label: String, points: Int) {
     val snapshot = gameState.value.snapshot ?: return
     val sessionPlayerId = snapshot.sessionPlayerIdByPlayerId[playerId] ?: return
+    if (!actionGuard.tryAcquire()) return
     viewModelScope.launch {
-      val roundId = ensureRound(snapshot, defaultRoundMeta(snapshot))
-      genericRepository.addPenalty(roundId, sessionPlayerId, typeKey, label, points)
-      reload()
+      try {
+        val roundId = ensureRound(snapshot, defaultRoundMeta(snapshot))
+        genericRepository.addPenalty(
+          roundId,
+          sessionPlayerId,
+          typeKey,
+          label,
+          points.coerceIn(-1_000_000, 1_000_000),
+        )
+        reload()
+      } catch (_: SQLiteConstraintException) {
+        // Çift dokunma yarışı kısıta çarptıysa crash yerine durumu tazele.
+        reload()
+      } finally {
+        actionGuard.release()
+      }
     }
   }
 
@@ -218,7 +244,10 @@ class GenericGameViewModel(
   /** Eli kaydeder; bitiş koşulu sağlanırsa oyunu bitirir. */
   fun saveHand(scores: Map<Long, Int>, meta: Map<String, String>) {
     val snapshot = gameState.value.snapshot ?: return
+    if (!actionGuard.tryAcquire()) return
+    val safeScores = scores.mapValues { (_, v) -> v.coerceIn(-1_000_000, 1_000_000) }
     viewModelScope.launch {
+      try {
       val wasKingMade = checkKingMade(snapshot.gameType, snapshot.config, meta)
       // King-made kuralları:
       // - "ignored" (yeni oyun varsayılanı): oyun biter, koz elinin puanları sayılmaz
@@ -231,7 +260,7 @@ class GenericGameViewModel(
       val roundId = ensureRound(snapshot, meta)
       genericRepository.updateRoundMeta(roundId, meta)
       if (!ignoreKingHand) {
-        genericRepository.saveScores(roundId, snapshot.sessionPlayerIdByPlayerId, scores)
+        genericRepository.saveScores(roundId, snapshot.sessionPlayerIdByPlayerId, safeScores)
       }
       gameState.update { it.copy(currentRoundId = null) }
       val reloaded = genericRepository.loadSnapshot(snapshot.sessionId) ?: return@launch
@@ -250,15 +279,30 @@ class GenericGameViewModel(
       } else {
         gameState.value = GenericGameUiState(snapshot = reloaded, loading = false)
       }
+      } catch (_: SQLiteConstraintException) {
+        // Çift dokunma yarışı kısıta çarptıysa crash yerine durumu tazele.
+        gameState.update { it.copy(currentRoundId = null) }
+        reload()
+      } finally {
+        actionGuard.release()
+      }
     }
   }
 
   fun finishNow() {
     val snapshot = gameState.value.snapshot ?: return
+    if (!actionGuard.tryAcquire()) return
     viewModelScope.launch {
-      genericRepository.finishGame(snapshot.sessionId)
-      val finishedSnapshot = genericRepository.loadSnapshot(snapshot.sessionId)
-      gameState.value = GenericGameUiState(snapshot = finishedSnapshot, loading = false, finished = true)
+      try {
+        genericRepository.finishGame(snapshot.sessionId)
+        val finishedSnapshot = genericRepository.loadSnapshot(snapshot.sessionId)
+        gameState.value =
+          GenericGameUiState(snapshot = finishedSnapshot, loading = false, finished = true)
+      } catch (_: SQLiteConstraintException) {
+        reload()
+      } finally {
+        actionGuard.release()
+      }
     }
   }
 
@@ -266,25 +310,39 @@ class GenericGameViewModel(
   fun undoLastHand() {
     val snapshot = gameState.value.snapshot ?: return
     val lastScored = snapshot.scoredRounds.maxByOrNull { it.roundIndex } ?: return
+    if (!actionGuard.tryAcquire()) return
     viewModelScope.launch {
-      genericRepository.deleteRound(lastScored.roundId)
-      gameState.update { it.copy(currentRoundId = null) }
-      reload()
+      try {
+        genericRepository.deleteRound(lastScored.roundId)
+        gameState.update { it.copy(currentRoundId = null) }
+        reload()
+      } catch (_: SQLiteConstraintException) {
+        reload()
+      } finally {
+        actionGuard.release()
+      }
     }
   }
 
   fun rematch(onDone: () -> Unit) {
     val snapshot = gameState.value.snapshot ?: return
+    if (!actionGuard.tryAcquire()) return
     viewModelScope.launch {
-      val (sessionId, _) =
-        genericRepository.createSession(
-          snapshot.gameType,
-          snapshot.playersSeatOrder,
-          snapshot.config,
-        )
-      val fresh = genericRepository.loadSnapshot(sessionId)
-      gameState.value = GenericGameUiState(snapshot = fresh, loading = false)
-      onDone()
+      try {
+        val (sessionId, _) =
+          genericRepository.createSession(
+            snapshot.gameType,
+            snapshot.playersSeatOrder,
+            snapshot.config,
+          )
+        val fresh = genericRepository.loadSnapshot(sessionId)
+        gameState.value = GenericGameUiState(snapshot = fresh, loading = false)
+        onDone()
+      } catch (_: SQLiteConstraintException) {
+        reload()
+      } finally {
+        actionGuard.release()
+      }
     }
   }
 
@@ -309,7 +367,7 @@ class GenericGameViewModel(
 
   private fun checkKingMade(type: GameType, config: Map<String, String>, meta: Map<String, String>): Boolean {
     if (type != GameType.KING || meta["section"] != KingEngine.KOZ.key) return false
-    val threshold = config["threshold"]?.toIntOrNull() ?: 10
+    val threshold = (config["threshold"]?.toIntOrNull() ?: 10).coerceIn(1, 13)
     val counts =
       meta["counts"].orEmpty().split(",").mapNotNull { part ->
         val (id, count) = part.split(":").takeIf { it.size == 2 } ?: return@mapNotNull null

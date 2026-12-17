@@ -47,6 +47,7 @@ fun KutResultScreen(
   modifier: Modifier = Modifier,
 ) {
   val state by viewModel.uiState.collectAsStateWithLifecycle()
+  val busy by viewModel.actionInProgress.collectAsStateWithLifecycle()
   val appContext = LocalContext.current
   val currentTask = state.currentTaskKey?.let { KutTask.byKey(it) }
 
@@ -59,7 +60,7 @@ fun KutResultScreen(
         verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         if (state.isFinalRound) {
-          Button(onClick = onFinishGame, modifier = Modifier.fillMaxWidth()) {
+          Button(onClick = onFinishGame, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.kut_finish_game))
           }
         } else {
@@ -68,6 +69,7 @@ fun KutResultScreen(
               viewModel.advanceRound()
               onNextRound()
             },
+            enabled = !busy,
             modifier = Modifier.fillMaxWidth(),
           ) {
             Text(stringResource(R.string.kut_next_round))
@@ -198,6 +200,8 @@ fun KutFinishScreen(
   val winnerNames = winners.joinToString(", ") { it.fullName }
   val appContext = LocalContext.current
   val feedback = rememberGameFeedback()
+  // Geri tuşu bitmiş oyuna dönmez; ana ekrana gider (back stack temizlenir).
+  androidx.activity.compose.BackHandler { onHome() }
   LaunchedEffect(state.sessionId) {
     if (state.sessionId > 0) feedback.play(GameFeedbackKind.FINISH)
   }

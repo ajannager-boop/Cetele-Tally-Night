@@ -39,7 +39,9 @@ fun shareScoreSnapshot(
 
 private fun shareSnapshot(context: Context, snapshot: GenericSessionSnapshot) {
   val bitmap = buildScoreBitmap(context, snapshot)
-  val dir = context.cacheDir
+  // Görsel, FileProvider kapsamı dar tutulabilsin diye cache altında
+  // yalnızca paylaşım için ayrılmış alt klasöre yazılır (file_paths.xml).
+  val dir = File(context.cacheDir, "shared_scores").apply { mkdirs() }
   val file = File(dir, "score_${snapshot.sessionId}_${System.currentTimeMillis()}.png")
   try {
     FileOutputStream(file).use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }

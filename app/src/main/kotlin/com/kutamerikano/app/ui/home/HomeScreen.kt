@@ -371,7 +371,7 @@ private fun SectionTitle(icon: ImageVector, text: String) {
     horizontalArrangement = Arrangement.spacedBy(8.dp),
     modifier = Modifier.padding(top = 4.dp),
   ) {
-    Icon(icon, contentDescription = null, tint = BrandGold, modifier = Modifier.size(20.dp))
+    Icon(icon, contentDescription = null, tint = com.kutamerikano.app.ui.design.brandGoldTextColor(), modifier = Modifier.size(20.dp))
     Text(text, style = MaterialTheme.typography.titleLarge)
   }
 }
@@ -510,7 +510,7 @@ private fun ActiveGameCard(
         Text(
           "$dateText · ${stringResource(R.string.generic_hand_format, game.roundCount)}",
           style = MaterialTheme.typography.bodySmall,
-          color = BrandGold,
+          color = com.kutamerikano.app.ui.design.brandGoldTextColor(),
         )
       }
       IconButton(onClick = onDelete) {

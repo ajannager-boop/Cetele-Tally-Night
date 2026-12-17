@@ -43,6 +43,7 @@ fun KutTaskSelectionScreen(
   modifier: Modifier = Modifier,
 ) {
   val state by viewModel.uiState.collectAsStateWithLifecycle()
+  val busy by viewModel.actionInProgress.collectAsStateWithLifecycle()
   val series = KutSeries(id = state.seriesId, taskKeys = state.taskKeys)
   val remaining = KutEngine.remainingTasks(series, state.completedTaskKeys)
   val speakerName = state.players.firstOrNull { it.id == state.speakerPlayerId }?.fullName ?: ""
@@ -87,7 +88,7 @@ fun KutTaskSelectionScreen(
         val task = KutTask.byKey(key) ?: return@items
         KutTaskRow(
           title = stringResource(task.titleRes),
-          enabled = true,
+          enabled = !busy,
           onClick = { viewModel.selectTask(key) { onTaskSelected() } },
         )
       }
@@ -103,7 +104,7 @@ fun KutTaskSelectionScreen(
       item {
         KutTaskRow(
           title = stringResource(R.string.kut_task_final_round),
-          enabled = finalAvailable,
+          enabled = finalAvailable && !busy,
           lockText = if (finalAvailable) null else stringResource(R.string.kut_locked_final),
           onClick = {
             if (finalAvailable) {

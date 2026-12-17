@@ -51,6 +51,7 @@ fun KutScoreEntryScreen(
   modifier: Modifier = Modifier,
 ) {
   val state by viewModel.uiState.collectAsStateWithLifecycle()
+  val busy by viewModel.actionInProgress.collectAsStateWithLifecycle()
   val roundKey = state.sessionId to state.roundIndex
   var texts by remember(roundKey) {
     mutableStateOf(
@@ -108,6 +109,7 @@ fun KutScoreEntryScreen(
               showError = true
             }
           },
+          enabled = !busy,
           modifier = Modifier.fillMaxWidth(),
         ) {
           Text(stringResource(R.string.common_save))

@@ -1,5 +1,6 @@
 package com.kutamerikano.app.ui.kut
 
+import android.database.sqlite.SQLiteConstraintException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kutamerikano.app.core.data.KutGameRepository
@@ -9,6 +10,7 @@ import com.kutamerikano.app.games.kut.KutEngine
 import com.kutamerikano.app.games.kut.KutMode
 import com.kutamerikano.app.games.kut.KutSpeakerOutcome
 import com.kutamerikano.app.games.kut.KutSeries
+import com.kutamerikano.app.ui.DoubleTapGuard
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -93,6 +95,16 @@ class KutGameViewModel(private val repository: KutGameRepository) : ViewModel() 
   private var penaltyJob: Job? = null
   private var startInProgress = false
 
+  /**
+   * Çift dokunma korumaları: görev seçimi/el ilerletme/skor kaydı/bitirme
+   * aynı tur üzerinde yarışmasın diye tek guard; ceza ekleme ayrı guard
+   * (ceza yazılırken skor kaydı engellenmesin, ama çift ceza dokunması
+   * ikinci kaydı oluşturmasın).
+   */
+  private val roundGuard = DoubleTapGuard()
+  private val penaltyGuard = DoubleTapGuard()
+  val actionInProgress: StateFlow<Boolean> = roundGuard.inProgress
+
   fun startGame(
     playersSeatOrder: List<Player>,
     seriesId: Int,
@@ -165,15 +177,25 @@ class KutGameViewModel(private val repository: KutGameRepository) : ViewModel() 
   fun selectTask(taskKey: String, onSelected: () -> Unit) {
     val state = _uiState.value
     if (!state.started || state.roundId != null) return
+    if (!roundGuard.tryAcquire()) return
     viewModelScope.launch {
-      val speaker = state.speakerPlayerId
-      val roundId =
-        repository.createRound(state.sessionId, state.roundIndex, taskKey, speaker, state.mode)
-      _uiState.update {
-        it.copy(currentTaskKey = taskKey, roundId = roundId, penalties = emptyList())
+      try {
+        val speaker = state.speakerPlayerId
+        val roundId =
+          repository.createRound(state.sessionId, state.roundIndex, taskKey, speaker, state.mode)
+        _uiState.update {
+          it.copy(currentTaskKey = taskKey, roundId = roundId, penalties = emptyList())
+        }
+        observePenalties(roundId)
+        // Sonraki ekranın işlemi engellenmesin diye callback'ten önce bırak;
+        // ikinci dokunma roundId dolu olduğu için zaten elenir.
+        roundGuard.release()
+        onSelected()
+      } catch (_: SQLiteConstraintException) {
+        // Çift dokunma aynı turu iki kez açmaya çalıştıysa sessizce yok say.
+      } finally {
+        roundGuard.release()
       }
-      observePenalties(roundId)
-      onSelected()
     }
   }
 
@@ -181,14 +203,21 @@ class KutGameViewModel(private val repository: KutGameRepository) : ViewModel() 
     val state = _uiState.value
     val roundId = state.roundId ?: return
     val sessionPlayerId = state.sessionPlayerIdByPlayerId[playerId] ?: return
+    if (!penaltyGuard.tryAcquire()) return
     viewModelScope.launch {
-      repository.addPenalty(
-        roundId = roundId,
-        sessionPlayerId = sessionPlayerId,
-        typeKey = KutEngine.ISLER_PENALTY_TYPE_KEY,
-        label = KutEngine.ISLER_PENALTY_TYPE_KEY,
-        points = state.islerPenaltyPoints,
-      )
+      try {
+        repository.addPenalty(
+          roundId = roundId,
+          sessionPlayerId = sessionPlayerId,
+          typeKey = KutEngine.ISLER_PENALTY_TYPE_KEY,
+          label = KutEngine.ISLER_PENALTY_TYPE_KEY,
+          points = state.islerPenaltyPoints.coerceIn(0, KutEngine.MAX_CONFIG_POINTS),
+        )
+      } catch (_: SQLiteConstraintException) {
+        // Çift dokunma kısıta çarptıysa crash yerine yok say.
+      } finally {
+        penaltyGuard.release()
+      }
     }
   }
 
@@ -203,6 +232,9 @@ class KutGameViewModel(private val repository: KutGameRepository) : ViewModel() 
   ) {
     val state = _uiState.value
     val roundId = state.roundId ?: return
+    if (!roundGuard.tryAcquire()) return
+    val safeScores =
+      scoresByPlayerId.mapValues { (_, v) -> v.coerceIn(-KutEngine.MAX_SCORE, KutEngine.MAX_SCORE) }
     val bonus =
       KutEngine.speakerBonusPoints(
         enabled = state.speakerBonusEnabled,
@@ -210,22 +242,29 @@ class KutGameViewModel(private val repository: KutGameRepository) : ViewModel() 
         outcome = speakerOutcome,
       )
     viewModelScope.launch {
+      try {
       repository.saveScores(
         roundId,
         state.sessionPlayerIdByPlayerId,
-        scoresByPlayerId,
+        safeScores,
         speakerBonus = if (bonus != 0) state.speakerPlayerId to bonus else null,
       )
       val totals = repository.totalsByPlayerId(state.sessionId, state.sessionPlayerIdByPlayerId)
       _uiState.update {
         it.copy(
-          scoresThisRound = scoresByPlayerId,
+          scoresThisRound = safeScores,
           totals = totals,
           completedTaskKeys =
             it.currentTaskKey?.let { key -> it.completedTaskKeys + key } ?: it.completedTaskKeys,
         )
       }
+      roundGuard.release()
       onSaved()
+      } catch (_: SQLiteConstraintException) {
+        // Çift dokunma kısıta çarptıysa crash yerine yok say.
+      } finally {
+        roundGuard.release()
+      }
     }
   }
 
@@ -233,6 +272,10 @@ class KutGameViewModel(private val repository: KutGameRepository) : ViewModel() 
     val state = _uiState.value
     val nextIndex = state.roundIndex + 1
     if (nextIndex > state.totalRounds) return
+    // Sonuç ekranından çift dokunma iki el birden ilerletmesin: ilerleme
+    // sonrası currentTaskKey null olur, ikinci çağrı burada elenir.
+    if (state.currentTaskKey == null) return
+    if (!roundGuard.tryAcquire()) return
     penaltyJob?.cancel()
     _uiState.update {
       it.copy(
@@ -245,23 +288,40 @@ class KutGameViewModel(private val repository: KutGameRepository) : ViewModel() 
     }
     if (state.mode == KutMode.SEQUENTIAL) {
       viewModelScope.launch {
-        val series = KutSeries(id = state.seriesId, taskKeys = state.taskKeys)
-        val order = KutEngine.sequentialOrder(series)
-        val task = order.getOrNull(nextIndex - 1) ?: KutEngine.FINAL_KEY
-        val speaker = KutEngine.speakerPlayerId(state.seatPlayerIds, state.firstSpeakerPlayerId, nextIndex)
-        val roundId =
-          repository.createRound(state.sessionId, nextIndex, task, speaker, state.mode)
-        _uiState.update { it.copy(currentTaskKey = task, roundId = roundId) }
-        observePenalties(roundId)
+        try {
+          val series = KutSeries(id = state.seriesId, taskKeys = state.taskKeys)
+          val order = KutEngine.sequentialOrder(series)
+          val task = order.getOrNull(nextIndex - 1) ?: KutEngine.FINAL_KEY
+          val speaker =
+            KutEngine.speakerPlayerId(state.seatPlayerIds, state.firstSpeakerPlayerId, nextIndex)
+          val roundId =
+            repository.createRound(state.sessionId, nextIndex, task, speaker, state.mode)
+          _uiState.update { it.copy(currentTaskKey = task, roundId = roundId) }
+          observePenalties(roundId)
+        } catch (_: SQLiteConstraintException) {
+          // Çift dokunma aynı turu iki kez açmaya çalıştıysa sessizce yok say.
+        } finally {
+          roundGuard.release()
+        }
       }
+    } else {
+      roundGuard.release()
     }
   }
 
   fun finishGame(onFinished: () -> Unit) {
     val state = _uiState.value
+    if (!roundGuard.tryAcquire()) return
     viewModelScope.launch {
-      repository.finishGame(state.sessionId)
-      onFinished()
+      try {
+        repository.finishGame(state.sessionId)
+        roundGuard.release()
+        onFinished()
+      } catch (_: SQLiteConstraintException) {
+        // Çift dokunma kısıta çarptıysa crash yerine yok say.
+      } finally {
+        roundGuard.release()
+      }
     }
   }
 

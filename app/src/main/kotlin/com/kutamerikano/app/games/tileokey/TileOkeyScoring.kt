@@ -40,6 +40,16 @@ object TileOkeyScoring {
   const val JOKER_LEFT_PENALTY = 101
   const val INDICATOR_PENALTY = 1
 
+  // Config'ten gelen manuel puanların makul sınırları (kurulumla aynı).
+  const val MAX_FINISHER_POINTS = 500
+  const val MAX_NOT_OPEN_POINTS = 1000
+  const val MAX_JOKER_LEFT_POINTS = 500
+  const val MAX_INDICATOR_POINTS = 20
+  const val MAX_CLASSIC_BASE = 20
+
+  /** Elde kalan taş toplamının üst sınırı (fiziksel maksimumun rahat üstü). */
+  const val MAX_REMAINING = 1000
+
   fun multiplier101(finishType: String): Int =
     when (finishType) {
       FINISH_OK, FINISH_PAIRS, FINISH_ELDEN -> 2
@@ -81,55 +91,62 @@ object TileOkeyScoring {
     eldenPartnerZero: Boolean = false,
     deckOutRule: String = DECK_OUT_FULL,
   ): Map<Long, Int> {
-    if (finisherId == null && deckOutRule == DECK_OUT_CANCEL) {
+    val safeFinisherPoints = finisherPoints.coerceIn(0, MAX_FINISHER_POINTS)
+    val safeNotOpenPoints = notOpenPoints.coerceIn(0, MAX_NOT_OPEN_POINTS)
+    val safeJokerLeftPoints = jokerLeftPoints.coerceIn(0, MAX_JOKER_LEFT_POINTS)
+    // Bitiren/eş listede yoksa güvenli davranış: bitiren yok sayılır
+    // (deste bitmiş gibi), eş yok sayılır.
+    val safeFinisherId = finisherId?.takeIf { it in playerIds }
+    val safePartnerId = partnerId?.takeIf { it in playerIds && it != safeFinisherId }
+    if (safeFinisherId == null && deckOutRule == DECK_OUT_CANCEL) {
       return playerIds.associateWith { 0 }
     }
-    val mult = if (finisherId == null) 1 else multiplier101(finishType)
+    val mult = if (safeFinisherId == null) 1 else multiplier101(finishType)
     val elden = finishType == FINISH_ELDEN || finishType == FINISH_ELDEN_OK
     val partnerOpened =
-      partnerId != null &&
-        (statusByPlayerId[partnerId] == STATUS_OPEN || statusByPlayerId[partnerId] == STATUS_PAIRS)
-    val kafaApplies = elden && kafaSoft && partnerOpened && finisherId != null
+      safePartnerId != null &&
+        (statusByPlayerId[safePartnerId] == STATUS_OPEN || statusByPlayerId[safePartnerId] == STATUS_PAIRS)
+    val kafaApplies = elden && kafaSoft && partnerOpened && safeFinisherId != null
 
     fun jokerPenalty(playerId: Long, status: String): Int {
       if (status != STATUS_OPEN && status != STATUS_PAIRS) return 0
       val count =
         (jokerCountByPlayerId[playerId] ?: if (playerId in jokerLeftIds) 1 else 0)
           .coerceIn(0, 2)
-      return count * jokerLeftPoints
+      return count * safeJokerLeftPoints
     }
 
     return playerIds.associateWith { playerId ->
       val status = statusByPlayerId[playerId] ?: STATUS_NOT_OPEN
       when {
-        playerId == finisherId -> -finisherPoints * mult
+        playerId == safeFinisherId -> -safeFinisherPoints * mult
         // Eşli: bitirenin eşi puan yazmaz (elden bitiş hariç; orada herkes ceza yazar,
         // eldenPartnerZero seçeneği açıksa elden bitişte de eş 0 yazar)
-        playerId == partnerId && finisherId != null && (!elden || eldenPartnerZero) -> 0
-        elden && finisherId != null -> {
+        playerId == safePartnerId && safeFinisherId != null && (!elden || eldenPartnerZero) -> 0
+        elden && safeFinisherId != null -> {
           if (kafaApplies) {
             val base =
               when (status) {
-                STATUS_OPEN -> (remainingByPlayerId[playerId] ?: 0).coerceAtLeast(0)
-                STATUS_PAIRS -> (remainingByPlayerId[playerId] ?: 0).coerceAtLeast(0) * 2
+                STATUS_OPEN -> (remainingByPlayerId[playerId] ?: 0).coerceIn(0, MAX_REMAINING)
+                STATUS_PAIRS -> (remainingByPlayerId[playerId] ?: 0).coerceIn(0, MAX_REMAINING) * 2
                 // Yumuşatma açamayanı kötüleştirmemeli: pairsnotopen da 202×2 yazar.
-                else -> notOpenPoints * 2
+                else -> safeNotOpenPoints * 2
               }
             base + jokerPenalty(playerId, status)
           } else {
-            notOpenPoints * mult + jokerPenalty(playerId, status)
+            safeNotOpenPoints * mult + jokerPenalty(playerId, status)
           }
         }
         else -> {
           val base =
             when (status) {
-              STATUS_OPEN -> (remainingByPlayerId[playerId] ?: 0).coerceAtLeast(0) * mult
-              STATUS_PAIRS -> (remainingByPlayerId[playerId] ?: 0).coerceAtLeast(0) * 2 * mult
+              STATUS_OPEN -> (remainingByPlayerId[playerId] ?: 0).coerceIn(0, MAX_REMAINING) * mult
+              STATUS_PAIRS -> (remainingByPlayerId[playerId] ?: 0).coerceIn(0, MAX_REMAINING) * 2 * mult
               STATUS_PAIRS_NOT_OPEN ->
-                if (pairsNotOpenFlat) notOpenPoints else notOpenPoints * 2 * mult
+                if (pairsNotOpenFlat) safeNotOpenPoints else safeNotOpenPoints * 2 * mult
               else ->
-                if (finisherId == null && deckOutRule == DECK_OUT_HALF) notOpenPoints / 2
-                else notOpenPoints * mult
+                if (safeFinisherId == null && deckOutRule == DECK_OUT_HALF) safeNotOpenPoints / 2
+                else safeNotOpenPoints * mult
             }
           base + jokerPenalty(playerId, status)
         }
@@ -145,7 +162,9 @@ object TileOkeyScoring {
 
   fun classicBasePoints(dropProfile: String): Int =
     when {
-      dropProfile.startsWith("custom") -> dropProfile.removePrefix("custom").removePrefix(":").toIntOrNull() ?: 2
+      dropProfile.startsWith("custom") ->
+        (dropProfile.removePrefix("custom").removePrefix(":").toIntOrNull() ?: 2)
+          .coerceIn(1, MAX_CLASSIC_BASE)
       dropProfile.startsWith("2") -> 2
       dropProfile.startsWith("1") -> 1
       // Bilinmeyen/eksik profilde varsayılan yaygın 2/4'tür (sessizce 1/2'ye düşülmez).
@@ -184,6 +203,11 @@ object TileOkeyScoring {
     indicatorPoints: Int = INDICATOR_PENALTY,
     legacyTeamScoring: Boolean = false,
   ): Map<Long, Int> {
+    val safeIndicatorPoints = indicatorPoints.coerceIn(0, MAX_INDICATOR_POINTS)
+    // Bitiren/gösteren koltuk listesinde yoksa güvenli davranış: yok
+    // sayılır (indexOf = -1 ile yanlış takıma ceza yazılmaz).
+    val safeFinisherId = finisherId?.takeIf { it in seatPlayerIds }
+    val safeIndicatorId = indicatorId?.takeIf { it in seatPlayerIds }
     val drop = classicBasePoints(dropProfile) * multiplierClassic(finishType)
     fun teamOf(playerId: Long): Int = seatPlayerIds.indexOf(playerId) % 2
     val scores = seatPlayerIds.associateWith { 0 }.toMutableMap()
@@ -202,17 +226,17 @@ object TileOkeyScoring {
     }
 
     if (teams && !legacyTeamScoring && seatPlayerIds.size == 4) {
-      if (finisherId != null) chargeTeam(1 - teamOf(finisherId), drop)
-      if (indicatorId != null) chargeTeam(1 - teamOf(indicatorId), indicatorPoints)
+      if (safeFinisherId != null) chargeTeam(1 - teamOf(safeFinisherId), drop)
+      if (safeIndicatorId != null) chargeTeam(1 - teamOf(safeIndicatorId), safeIndicatorPoints)
       return scores
     }
 
     seatPlayerIds.forEach { playerId ->
       var score = 0
-      if (finisherId != null && playerId != finisherId) score -= drop
-      if (indicatorId != null && playerId != indicatorId) {
-        val indicatorTeam = teamOf(indicatorId)
-        if (!teams || teamOf(playerId) != indicatorTeam) score -= indicatorPoints
+      if (safeFinisherId != null && playerId != safeFinisherId) score -= drop
+      if (safeIndicatorId != null && playerId != safeIndicatorId) {
+        val indicatorTeam = teamOf(safeIndicatorId)
+        if (!teams || teamOf(playerId) != indicatorTeam) score -= safeIndicatorPoints
       }
       scores[playerId] = score
     }

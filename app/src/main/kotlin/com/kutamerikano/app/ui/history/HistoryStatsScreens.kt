@@ -169,13 +169,13 @@ fun HistoryScreen(
                   Icon(
                     Icons.Rounded.EmojiEvents,
                     contentDescription = null,
-                    tint = com.kutamerikano.app.ui.theme.BrandGold,
+                    tint = com.kutamerikano.app.ui.design.brandGoldTextColor(),
                     modifier = Modifier.size(18.dp),
                   )
                   Text(
                     stringResource(R.string.history_winners_format, winnerNames),
                     fontWeight = FontWeight.SemiBold,
-                    color = com.kutamerikano.app.ui.theme.BrandGold,
+                    color = com.kutamerikano.app.ui.design.brandGoldTextColor(),
                   )
                 }
               }
@@ -359,7 +359,12 @@ fun HistoryDetailScreen(
               game.playersSeatOrder.forEach { player ->
                 OutlinedTextField(
                   value = editTexts[player.id] ?: "",
-                  onValueChange = { editTexts[player.id] = it.filter { c -> c.isDigit() || c == '-' } },
+                  onValueChange = {
+                    editTexts[player.id] =
+                      com.kutamerikano.app.ui.sanitizeManualScoreInput(it)
+                  },
+                  isError =
+                    com.kutamerikano.app.ui.parseManualScore(editTexts[player.id] ?: "") == null,
                   label = { Text(player.fullName) },
                   singleLine = true,
                   keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -369,11 +374,18 @@ fun HistoryDetailScreen(
             }
           },
           confirmButton = {
+            val editValid =
+              game.playersSeatOrder.all {
+                com.kutamerikano.app.ui.parseManualScore(editTexts[it.id] ?: "") != null
+              }
             TextButton(
+              enabled = editValid,
               onClick = {
                 val newScores =
                   game.playersSeatOrder.associate { player ->
-                    player.id to (editTexts[player.id]?.toIntOrNull() ?: (round.scoresByPlayerId[player.id] ?: 0))
+                    player.id to
+                      (com.kutamerikano.app.ui.parseManualScore(editTexts[player.id] ?: "")
+                        ?: (round.scoresByPlayerId[player.id] ?: 0))
                   }
                 scope.launch {
                   repository.updateRoundScores(
@@ -554,7 +566,7 @@ fun StatisticsScreen(
 private fun StatRow(label: String, value: String) {
   Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
     Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Text(value, fontWeight = FontWeight.Bold, color = com.kutamerikano.app.ui.theme.BrandGold)
+    Text(value, fontWeight = FontWeight.Bold, color = com.kutamerikano.app.ui.design.brandGoldTextColor())
   }
 }
 

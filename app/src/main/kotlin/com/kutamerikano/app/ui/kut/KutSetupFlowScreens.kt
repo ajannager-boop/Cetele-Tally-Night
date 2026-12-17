@@ -469,13 +469,13 @@ fun KutSeatOrderScreen(
             onClick = { viewModel.moveSeat(player.id, up = true) },
             enabled = index > 0,
           ) {
-            Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = stringResource(R.string.common_back))
+            Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = stringResource(R.string.kut_move_up))
           }
           IconButton(
             onClick = { viewModel.moveSeat(player.id, up = false) },
             enabled = index < state.seatPlayers.lastIndex,
           ) {
-            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = stringResource(R.string.kut_continue))
+            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = stringResource(R.string.kut_move_down))
           }
         }
       }

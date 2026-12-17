@@ -1,6 +1,8 @@
 package com.kutamerikano.app.core.data
 
 import androidx.room.withTransaction
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -20,8 +22,10 @@ object BackupManager {
   private const val BACKUP_VERSION = 1
 
   suspend fun exportJson(db: AppDatabase): String =
-    // Tutarlı anlık görüntü: tüm tablolar tek transaction içinde okunur.
-    db.withTransaction {
+    // Okuma + JSON üretimi ana thread'i kilitlemesin diye IO'da çalışır.
+    withContext(Dispatchers.IO) {
+      // Tutarlı anlık görüntü: tüm tablolar tek transaction içinde okunur.
+      db.withTransaction {
       val root = JSONObject()
       root.put("version", BACKUP_VERSION)
       root.put("app", "cetele")
@@ -177,14 +181,17 @@ object BackupManager {
           }
         },
       )
-      root.toString(2)
+        root.toString(2)
+      }
     }
 
-  suspend fun importJson(db: AppDatabase, text: String): Boolean {
-    if (text.length > MAX_BACKUP_BYTES) return false
-    // Önce tam doğrulama; geçmezse mevcut veriye hiç dokunulmaz.
-    val parsed = parseAndValidate(text) ?: return false
-    return try {
+  suspend fun importJson(db: AppDatabase, text: String): Boolean =
+    // Ayrıştırma + doğrulama + yazma ana thread'i kilitlemesin diye IO'da.
+    withContext(Dispatchers.IO) {
+      if (text.length > MAX_BACKUP_BYTES) return@withContext false
+      // Önce tam doğrulama; geçmezse mevcut veriye hiç dokunulmaz.
+      val parsed = parseAndValidate(text) ?: return@withContext false
+      try {
       db.withTransaction {
         db.auditLogDao().deleteAll()
         db.penaltyEntryDao().deleteAll()
@@ -206,11 +213,13 @@ object BackupManager {
         db.customGameDao().insertAll(parsed.customGames)
         db.auditLogDao().insertAll(parsed.auditLogs)
       }
-      true
-    } catch (_: Exception) {
-      false
+        true
+      } catch (_: Exception) {
+        false
+      } catch (_: StackOverflowError) {
+        false
+      }
     }
-  }
 
   internal data class ParsedBackup(
     val players: List<PlayerEntity>,
@@ -229,11 +238,46 @@ object BackupManager {
    * Tip kontrolleri ayrıştırma sırasında (katı getter'lar), benzersizlik ve
    * FK kontrolleri [validate] içinde yapılır.
    */
+  /** JSON iç içe derinliği üst sınırı; aşan dosya ayrıştırılmadan reddedilir. */
+  internal const val MAX_JSON_DEPTH = 100
+
+  /**
+   * Metindeki en büyük iç içe derinlik sınırı aşıyor mu? String içindeki
+   * parantezler sayılmaz. Derin iç içe JSON, org.json ayrıştırıcısında
+   * StackOverflowError ile crash edebileceği için önceden elenir.
+   */
+  internal fun exceedsMaxDepth(text: String, maxDepth: Int = MAX_JSON_DEPTH): Boolean {
+    var depth = 0
+    var inString = false
+    var escaped = false
+    for (c in text) {
+      when {
+        inString -> {
+          when {
+            escaped -> escaped = false
+            c == '\\' -> escaped = true
+            c == '"' -> inString = false
+          }
+        }
+        c == '"' -> inString = true
+        c == '{' || c == '[' -> {
+          depth++
+          if (depth > maxDepth) return true
+        }
+        c == '}' || c == ']' -> if (depth > 0) depth--
+      }
+    }
+    return false
+  }
+
   internal fun parseAndValidate(text: String): ParsedBackup? {
+    if (exceedsMaxDepth(text)) return null
     val root =
       try {
         JSONObject(text)
       } catch (_: Exception) {
+        return null
+      } catch (_: StackOverflowError) {
         return null
       }
     return try {
@@ -346,6 +390,8 @@ object BackupManager {
         )
       if (validate(parsed)) parsed else null
     } catch (_: Exception) {
+      null
+    } catch (_: StackOverflowError) {
       null
     }
   }
