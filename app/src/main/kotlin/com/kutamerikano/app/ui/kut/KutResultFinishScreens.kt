@@ -134,7 +134,8 @@ fun KutResultScreen(
       items(state.players, key = { it.id }) { player ->
         val remaining = state.scoresThisRound[player.id] ?: 0
         val penalty = state.penaltyPointsFor(player.id)
-        val roundPoints = remaining + penalty
+        val speakerBonus = state.speakerBonusPointsFor(player.id)
+        val roundPoints = remaining + penalty + speakerBonus
         BrandCard(modifier = Modifier.fillMaxWidth()) {
           Row(
             modifier = Modifier.padding(12.dp),
@@ -149,7 +150,16 @@ fun KutResultScreen(
                 fontWeight = FontWeight.SemiBold,
               )
               Text(
-                stringResource(R.string.kut_breakdown_format, remaining, penalty),
+                stringResource(R.string.kut_breakdown_format, remaining, penalty) +
+                  if (speakerBonus != 0) {
+                    " · " +
+                      stringResource(
+                        R.string.kut_breakdown_bonus_format,
+                        if (speakerBonus > 0) "+$speakerBonus" else "$speakerBonus",
+                      )
+                  } else {
+                    ""
+                  },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )

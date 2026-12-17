@@ -58,6 +58,8 @@ import com.kutamerikano.app.core.model.GameDefinitions
 import com.kutamerikano.app.core.model.GameType
 import com.kutamerikano.app.games.batak.BatakEngine
 import com.kutamerikano.app.games.king.KingEngine
+import com.kutamerikano.app.games.pisti.PistiEngine
+import com.kutamerikano.app.games.tavla.TavlaEngine
 import com.kutamerikano.app.ui.kut.KutAvatar
 import com.kutamerikano.app.ui.kut.KutTopBar
 import kotlinx.coroutines.launch
@@ -307,6 +309,45 @@ internal fun OptionChips(
   }
 }
 
+/** Katlanabilir ikincil bölüm: manuel puan ayarları (stepper satırları). */
+@Composable
+private fun PointsSettingsSection(content: @Composable () -> Unit) {
+  var expanded by remember { mutableStateOf(false) }
+  Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(
+      modifier =
+        Modifier.fillMaxWidth()
+          .heightIn(min = 48.dp)
+          .semantics { role = Role.Button }
+          .clickable { expanded = !expanded },
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+      Text(
+        stringResource(R.string.points_settings_title),
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+      )
+      Text(if (expanded) "▾" else "▸", style = MaterialTheme.typography.titleMedium)
+    }
+    if (expanded) {
+      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { content() }
+    }
+  }
+}
+
+@Composable
+private fun PointStepperRow(label: String, value: Int, range: IntRange, onChange: (Int) -> Unit) {
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.SpaceBetween,
+  ) {
+    Text(label, modifier = Modifier.weight(1f))
+    Stepper(value, { onChange(it.coerceIn(range)) }, label = label)
+  }
+}
+
 @Composable
 private fun GenericOptions(
   type: GameType,
@@ -321,11 +362,33 @@ private fun GenericOptions(
         title = stringResource(R.string.king_mode_title),
         options =
           listOf(
-            KingEngine.MODE_FIXED to stringResource(R.string.king_mode_fixed),
             KingEngine.MODE_CHOICE to stringResource(R.string.king_mode_choice),
+            KingEngine.MODE_FIXED to stringResource(R.string.king_mode_fixed),
           ),
-        selectedKey = config["kingMode"] ?: KingEngine.MODE_FIXED,
+        selectedKey = config["kingMode"] ?: KingEngine.MODE_CHOICE,
         onSelect = { onChange("kingMode", it) },
+      )
+      if ((config["kingMode"] ?: KingEngine.MODE_CHOICE) == KingEngine.MODE_CHOICE) {
+        OptionChips(
+          title = stringResource(R.string.king_first_four_title),
+          options =
+            listOf(
+              "on" to stringResource(R.string.kut_on),
+              "off" to stringResource(R.string.kut_off),
+            ),
+          selectedKey = config["kingFirstFourPenalty"] ?: "on",
+          onSelect = { onChange("kingFirstFourPenalty", it) },
+        )
+      }
+      OptionChips(
+        title = stringResource(R.string.king_batan_title),
+        options =
+          listOf(
+            KingEngine.BATAN_MINUS_TEN to stringResource(R.string.king_batan_minus10),
+            KingEngine.BATAN_BELOW_ZERO to stringResource(R.string.king_batan_below_zero),
+          ),
+        selectedKey = config["kingBatanRule"] ?: KingEngine.BATAN_MINUS_TEN,
+        onSelect = { onChange("kingBatanRule", it) },
       )
       OptionChips(
         title = stringResource(R.string.king_threshold_title),
@@ -344,6 +407,43 @@ private fun GenericOptions(
         selectedKey = config["kingMadeRule"] ?: "ignored",
         onSelect = { onChange("kingMadeRule", it) },
       )
+      PointsSettingsSection {
+        PointStepperRow(
+          label = stringResource(R.string.king_el_points_title),
+          value = config["kingElPoints"]?.toIntOrNull() ?: KingEngine.EL.unitPoints,
+          range = -500..0,
+        ) { onChange("kingElPoints", it.toString()) }
+        PointStepperRow(
+          label = stringResource(R.string.king_kupa_points_title),
+          value = config["kingKupaPoints"]?.toIntOrNull() ?: KingEngine.KUPA.unitPoints,
+          range = -500..0,
+        ) { onChange("kingKupaPoints", it.toString()) }
+        PointStepperRow(
+          label = stringResource(R.string.king_erkek_points_title),
+          value = config["kingErkekPoints"]?.toIntOrNull() ?: KingEngine.ERKEK.unitPoints,
+          range = -500..0,
+        ) { onChange("kingErkekPoints", it.toString()) }
+        PointStepperRow(
+          label = stringResource(R.string.king_kiz_points_title),
+          value = config["kingKizPoints"]?.toIntOrNull() ?: KingEngine.KIZ.unitPoints,
+          range = -1000..0,
+        ) { onChange("kingKizPoints", it.toString()) }
+        PointStepperRow(
+          label = stringResource(R.string.king_rifki_points_title),
+          value = config["kingRifkiPoints"]?.toIntOrNull() ?: KingEngine.RIFKI.unitPoints,
+          range = -2000..0,
+        ) { onChange("kingRifkiPoints", it.toString()) }
+        PointStepperRow(
+          label = stringResource(R.string.king_soniki_points_title),
+          value = config["kingSonIkiPoints"]?.toIntOrNull() ?: KingEngine.SONIKI.unitPoints,
+          range = -1000..0,
+        ) { onChange("kingSonIkiPoints", it.toString()) }
+        PointStepperRow(
+          label = stringResource(R.string.king_koz_points_title),
+          value = config["kingKozPoints"]?.toIntOrNull() ?: KingEngine.KOZ.unitPoints,
+          range = 0..500,
+        ) { onChange("kingKozPoints", it.toString()) }
+      }
     }
     GameType.OKEY_101 -> {
       OptionChips(
@@ -369,7 +469,38 @@ private fun GenericOptions(
           selectedKey = config["kafa"] ?: "off",
           onSelect = { onChange("kafa", it) },
         )
+        OptionChips(
+          title = stringResource(R.string.okey101_elden_partner_title),
+          options =
+            listOf(
+              "penalty" to stringResource(R.string.okey101_elden_partner_penalty),
+              "zero" to stringResource(R.string.okey101_elden_partner_zero),
+            ),
+          selectedKey = config["eldenPartner"] ?: "penalty",
+          onSelect = { onChange("eldenPartner", it) },
+        )
       }
+      OptionChips(
+        title = stringResource(R.string.okey101_pairs_notopen_rule_title),
+        options =
+          listOf(
+            "flat" to stringResource(R.string.okey101_pairs_notopen_flat),
+            "multiplied" to stringResource(R.string.okey101_pairs_notopen_multiplied),
+          ),
+        selectedKey = config["pairsNotOpenRule"] ?: "flat",
+        onSelect = { onChange("pairsNotOpenRule", it) },
+      )
+      OptionChips(
+        title = stringResource(R.string.okey101_deck_out_title),
+        options =
+          listOf(
+            "full" to stringResource(R.string.okey101_deck_out_full),
+            "half" to stringResource(R.string.okey101_deck_out_half),
+            "cancel" to stringResource(R.string.okey101_deck_out_cancel),
+          ),
+        selectedKey = config["deckOutRule"] ?: "full",
+        onSelect = { onChange("deckOutRule", it) },
+      )
       OptionChips(
         title = stringResource(R.string.okey101_penalty_points_title),
         options = listOf("50", "101", "202").map { it to it },
@@ -387,6 +518,23 @@ private fun GenericOptions(
           selectedKey = config["lossRule"] ?: "last1",
           onSelect = { onChange("lossRule", it) },
         )
+      }
+      PointsSettingsSection {
+        PointStepperRow(
+          label = stringResource(R.string.okey101_finisher_points_title),
+          value = config["finisherPoints"]?.toIntOrNull() ?: 101,
+          range = 1..500,
+        ) { onChange("finisherPoints", it.toString()) }
+        PointStepperRow(
+          label = stringResource(R.string.okey101_notopen_points_title),
+          value = config["notOpenPoints"]?.toIntOrNull() ?: 202,
+          range = 1..1000,
+        ) { onChange("notOpenPoints", it.toString()) }
+        PointStepperRow(
+          label = stringResource(R.string.okey101_joker_points_title),
+          value = config["jokerLeftPoints"]?.toIntOrNull() ?: 101,
+          range = 0..500,
+        ) { onChange("jokerLeftPoints", it.toString()) }
       }
     }
     GameType.OKEY_CLASSIC -> {
@@ -440,14 +588,14 @@ private fun GenericOptions(
             "2/4" to stringResource(R.string.okey_drop_2_4),
             "custom" to stringResource(R.string.okey_drop_custom),
           ),
-        selectedKey = config["dropProfile"] ?: "1/2",
+        selectedKey = config["dropProfile"] ?: "2/4",
         onSelect = { onChange("dropProfile", it) },
       )
-      if ((config["dropProfile"] ?: "1/2") == "custom") {
+      if ((config["dropProfile"] ?: "2/4") == "custom") {
         OptionChips(
           title = stringResource(R.string.okey_drop_base_title),
           options = listOf("1", "2", "3", "4", "5").map { it to ("×$it") },
-          selectedKey = config["dropBase"] ?: "3",
+          selectedKey = config["dropBase"] ?: "2",
           onSelect = { onChange("dropBase", it) },
         )
       }
@@ -461,8 +609,59 @@ private fun GenericOptions(
         selectedKey = config["indicator"] ?: "on",
         onSelect = { onChange("indicator", it) },
       )
+      PointsSettingsSection {
+        PointStepperRow(
+          label = stringResource(R.string.okey_start_points_title),
+          value = config["startPoints"]?.toIntOrNull() ?: 20,
+          range = 1..200,
+        ) { value ->
+          onChange("startPoints", value.toString())
+          if ((config["endMode"] ?: "race") == "race") onChange("endValue", value.toString())
+        }
+        PointStepperRow(
+          label = stringResource(R.string.okey_drop_points_title),
+          value =
+            when (config["dropProfile"] ?: "2/4") {
+              "1/2" -> 1
+              "custom" -> config["dropBase"]?.toIntOrNull() ?: 2
+              else -> 2
+            },
+          range = 1..20,
+        ) { value ->
+          onChange("dropProfile", "custom")
+          onChange("dropBase", value.toString())
+        }
+        PointStepperRow(
+          label = stringResource(R.string.okey_indicator_points_title),
+          value = config["indicatorPoints"]?.toIntOrNull() ?: 1,
+          range = 0..20,
+        ) { onChange("indicatorPoints", it.toString()) }
+      }
     }
     GameType.BATAK -> {
+      val batakMode = config["mode"] ?: BatakEngine.MODE_AUCTION
+      val batakProfile = config["profile"] ?: BatakEngine.PROFILE_EL_KADAR
+      val batakScale = if (batakProfile == BatakEngine.PROFILE_10X) 10 else 1
+      val batakZeroMode =
+        config["zeroMode"]
+          ?: if ((config["zeroPenalty"] ?: "on") == "on") BatakEngine.ZERO_BID
+          else BatakEngine.ZERO_OFF
+      // Hedef puan seçenekleri/varsayılanı mod+profile göre değişir: koz
+      // maçada yaygın hedef 201, el kadar profilinde 51 (101 yaklaşık 20 el
+      // sürüyordu; 51, 11 dağıtımlık maçla uyumlu), 10 katında 501.
+      fun batakTargets(mode: String, profile: String): Pair<List<String>, String> =
+        when {
+          mode == BatakEngine.MODE_KOZ_MACA -> listOf("101", "201", "301") to "201"
+          profile == BatakEngine.PROFILE_10X ->
+            listOf("201", "301", "501", "701", "1001") to "501"
+          else -> listOf("31", "41", "51", "61", "81", "101") to "51"
+        }
+      fun fixBatakTarget(mode: String, profile: String) {
+        if ((config["endMode"] ?: "hands") == "target") {
+          val (values, fallback) = batakTargets(mode, profile)
+          if (config["endValue"] !in values) onChange("endValue", fallback)
+        }
+      }
       OptionChips(
         title = stringResource(R.string.generic_mode_title),
         options =
@@ -472,10 +671,20 @@ private fun GenericOptions(
             BatakEngine.MODE_KOZ_MACA to stringResource(R.string.batak_mode_koz_maca),
             BatakEngine.MODE_GOMMELI to stringResource(R.string.batak_mode_gommeli),
           ),
-        selectedKey = config["mode"] ?: BatakEngine.MODE_AUCTION,
-        onSelect = { onChange("mode", it) },
+        selectedKey = batakMode,
+        onSelect = { value ->
+          onChange("mode", value)
+          fixBatakTarget(value, batakProfile)
+        },
       )
-      if ((config["mode"] ?: BatakEngine.MODE_AUCTION) != BatakEngine.MODE_KOZ_MACA) {
+      if (batakMode != BatakEngine.MODE_GOMMELI) {
+        Text(
+          stringResource(R.string.batak_three_player_hint),
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+      if (batakMode != BatakEngine.MODE_KOZ_MACA) {
         OptionChips(
           title = stringResource(R.string.batak_profile_title),
           options =
@@ -483,23 +692,61 @@ private fun GenericOptions(
               BatakEngine.PROFILE_EL_KADAR to stringResource(R.string.batak_profile_el),
               BatakEngine.PROFILE_10X to stringResource(R.string.batak_profile_x10),
             ),
-          selectedKey = config["profile"] ?: BatakEngine.PROFILE_EL_KADAR,
-          onSelect = { onChange("profile", it) },
+          selectedKey = batakProfile,
+          onSelect = { value ->
+            // Sabit yandan batma değeri eski profilin varsayılanındaysa
+            // (el kadar 10, 10 katı 100) yeni profile ölçeklenir; elle
+            // ayarlanmış değer korunur.
+            val currentFixed = config["zeroFixedPoints"]?.toIntOrNull()
+            onChange("profile", value)
+            if (currentFixed == null || currentFixed == 10 * batakScale) {
+              val newScale = if (value == BatakEngine.PROFILE_10X) 10 else 1
+              onChange("zeroFixedPoints", (10 * newScale).toString())
+            }
+            fixBatakTarget(batakMode, value)
+          },
         )
+        if (batakProfile == BatakEngine.PROFILE_10X) {
+          // Yaygın alt varyant: diğerleri el başına 10 yerine 1 yazar.
+          OptionChips(
+            title = stringResource(R.string.batak_others_per_trick_title),
+            options = listOf("10" to "10", "1" to "1"),
+            selectedKey = config["othersPerTrick"] ?: "10",
+            onSelect = { onChange("othersPerTrick", it) },
+          )
+        }
         OptionChips(
           title = stringResource(R.string.batak_zero_penalty_title),
           options =
             listOf(
-              BatakEngine.ZERO_FIXED to stringResource(R.string.batak_zero_fixed),
+              BatakEngine.ZERO_FIXED to
+                stringResource(
+                  R.string.batak_zero_fixed,
+                  config["zeroFixedPoints"]?.toIntOrNull() ?: 10 * batakScale,
+                ),
               BatakEngine.ZERO_BID to stringResource(R.string.batak_zero_bid),
               BatakEngine.ZERO_OFF to stringResource(R.string.common_cancel),
             ),
-          selectedKey = config["zeroMode"] ?: if ((config["zeroPenalty"] ?: "on") == "on") BatakEngine.ZERO_BID else BatakEngine.ZERO_OFF,
+          selectedKey = batakZeroMode,
           onSelect = { value ->
             onChange("zeroMode", value)
             onChange("zeroPenalty", if (value == BatakEngine.ZERO_OFF) "off" else "on")
           },
         )
+        PointsSettingsSection {
+          PointStepperRow(
+            label = stringResource(R.string.batak_others_per_trick_title),
+            value = config["othersPerTrick"]?.toIntOrNull() ?: batakScale,
+            range = 0..50,
+          ) { onChange("othersPerTrick", it.toString()) }
+          if (batakZeroMode == BatakEngine.ZERO_FIXED) {
+            PointStepperRow(
+              label = stringResource(R.string.batak_zero_fixed_points_title),
+              value = config["zeroFixedPoints"]?.toIntOrNull() ?: 10 * batakScale,
+              range = 0..500,
+            ) { onChange("zeroFixedPoints", it.toString()) }
+          }
+        }
       } else {
         OptionChips(
           title = stringResource(R.string.batak_koz_soz_title),
@@ -519,12 +766,23 @@ private fun GenericOptions(
                 "off" to stringResource(R.string.common_cancel),
                 "on" to stringResource(R.string.common_ok),
               ),
-            selectedKey = config["kozOver"] ?: "off",
+            // Yeni oyun varsayılanı açık (defaultsFor); panelde anahtarsız
+            // eski oturumlar kapalı devam eder.
+            selectedKey = config["kozOver"] ?: "on",
             onSelect = { onChange("kozOver", it) },
           )
         }
       }
-      EndOptions(type, config, onChange, targetValues = listOf("51", "61", "71", "81", "101"))
+      val (batakTargetValues, batakDefaultTarget) = batakTargets(batakMode, batakProfile)
+      EndOptions(
+        type,
+        config,
+        onChange,
+        targetValues = batakTargetValues,
+        defaultTarget = batakDefaultTarget,
+        handsValues = listOf("5", "7", "10", "11", "15", "20"),
+        defaultHands = "11",
+      )
     }
     GameType.PISTI -> {
       OptionChips(
@@ -534,39 +792,145 @@ private fun GenericOptions(
         onSelect = { onChange("mode", it) },
       )
       EndOptions(type, config, onChange, targetValues = listOf("51", "101", "151"))
+      val pistiPoints = PistiEngine.pointsFromConfig(config)
+      PointsSettingsSection {
+        PointStepperRow(
+          label = stringResource(R.string.pisti_points_title),
+          value = pistiPoints.pisti,
+          range = 0..100,
+        ) { onChange("pistiPoints", it.toString()) }
+        PointStepperRow(
+          label = stringResource(R.string.pisti_vale_points_title),
+          value = pistiPoints.valePisti,
+          range = 0..200,
+        ) { onChange("pistiValePoints", it.toString()) }
+        PointStepperRow(
+          label = stringResource(R.string.pisti_ace_points_title),
+          value = pistiPoints.ace,
+          range = 0..20,
+        ) { onChange("pistiAcePoints", it.toString()) }
+        PointStepperRow(
+          label = stringResource(R.string.pisti_jack_points_title),
+          value = pistiPoints.jack,
+          range = 0..20,
+        ) { onChange("pistiJackPoints", it.toString()) }
+        PointStepperRow(
+          label = stringResource(R.string.pisti_sinek2_points_title),
+          value = pistiPoints.sinek2,
+          range = 0..50,
+        ) { onChange("pistiSinek2Points", it.toString()) }
+        PointStepperRow(
+          label = stringResource(R.string.pisti_karo10_points_title),
+          value = pistiPoints.karo10,
+          range = 0..50,
+        ) { onChange("pistiKaro10Points", it.toString()) }
+        PointStepperRow(
+          label = stringResource(R.string.pisti_most_cards_points_title),
+          value = pistiPoints.mostCards,
+          range = 0..50,
+        ) { onChange("pistiMostCardsPoints", it.toString()) }
+      }
     }
     GameType.TAVLA -> {
-      EndOptions(type, config, onChange, targetValues = listOf("3", "5", "7", "9", "11", "13", "15", "21", "25"))
+      // Hazır ayar birincil seçimdir: geleneksel (küp/katmerli/Crawford
+      // kapalı, yeni oyun varsayılanı) veya modern (üçü de açık).
+      // Bağımsız seçenekler altında ev kuralı karışımlarına izin verir;
+      // karışımda hazır ayar "Özel" görünür.
+      val tavlaRules = TavlaEngine.rulesFromConfig(config)
+      val tavlaPreset =
+        config["tavlaPreset"]?.takeIf { it == TavlaEngine.presetForRules(tavlaRules) }
+          ?: TavlaEngine.presetForRules(tavlaRules)
+      OptionChips(
+        title = stringResource(R.string.tavla_preset_title),
+        options =
+          listOf(
+            TavlaEngine.PRESET_TRADITIONAL to stringResource(R.string.tavla_preset_traditional),
+            TavlaEngine.PRESET_MODERN to stringResource(R.string.tavla_preset_modern),
+            TavlaEngine.PRESET_CUSTOM to stringResource(R.string.tavla_preset_custom),
+          ),
+        selectedKey = tavlaPreset,
+        onSelect = { preset ->
+          TavlaEngine.rulesForPreset(preset)?.let { rules ->
+            onChange("tavlaPreset", preset)
+            onChange("cube", if (rules.cube) "on" else "off")
+            onChange("katmerli", if (rules.katmerli) "on" else "off")
+            onChange("crawford", if (rules.crawford) "on" else "off")
+          }
+        },
+      )
+      Text(
+        stringResource(R.string.tavla_preset_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+      EndOptions(
+        type,
+        config,
+        onChange,
+        targetValues = listOf("1", "3", "5", "7", "9", "11", "13", "15", "21", "25"),
+        defaultTarget = "5",
+        allowFree = true,
+      )
+      fun tavlaToggle(key: String, value: String) {
+        onChange(key, value)
+        val updated =
+          when (key) {
+            "cube" -> tavlaRules.copy(cube = value == "on")
+            "katmerli" -> tavlaRules.copy(katmerli = value == "on")
+            else -> tavlaRules.copy(crawford = value == "on")
+          }
+        onChange("tavlaPreset", TavlaEngine.presetForRules(updated))
+      }
       OptionChips(
         title = stringResource(R.string.tavla_cube_title),
         options =
           listOf(
-            "on" to stringResource(R.string.tavla_cube_on),
-            "off" to stringResource(R.string.common_cancel),
+            "on" to stringResource(R.string.kut_on),
+            "off" to stringResource(R.string.kut_off),
           ),
-        selectedKey = config["cube"] ?: "on",
-        onSelect = { onChange("cube", it) },
+        selectedKey = if (tavlaRules.cube) "on" else "off",
+        onSelect = { tavlaToggle("cube", it) },
       )
       OptionChips(
-        title = stringResource(R.string.tavla_katmerli_on),
+        title = stringResource(R.string.tavla_katmerli_title),
         options =
           listOf(
-            "on" to stringResource(R.string.common_ok),
-            "off" to stringResource(R.string.common_cancel),
+            "on" to stringResource(R.string.kut_on),
+            "off" to stringResource(R.string.kut_off),
           ),
-        selectedKey = config["katmerli"] ?: "on",
-        onSelect = { onChange("katmerli", it) },
+        selectedKey = if (tavlaRules.katmerli) "on" else "off",
+        onSelect = { tavlaToggle("katmerli", it) },
       )
       OptionChips(
         title = stringResource(R.string.tavla_crawford_title),
         options =
           listOf(
-            "on" to stringResource(R.string.common_ok),
-            "off" to stringResource(R.string.common_cancel),
+            "on" to stringResource(R.string.kut_on),
+            "off" to stringResource(R.string.kut_off),
           ),
-        selectedKey = config["crawford"] ?: "on",
-        onSelect = { onChange("crawford", it) },
+        selectedKey = if (tavlaRules.crawford) "on" else "off",
+        onSelect = { tavlaToggle("crawford", it) },
       )
+      val tavlaPoints = TavlaEngine.pointsFromConfig(config)
+      PointsSettingsSection {
+        PointStepperRow(
+          label = stringResource(R.string.tavla_normal_points_title),
+          value = tavlaPoints.normal,
+          range = 0..20,
+        ) { onChange("tavlaNormalPoints", it.toString()) }
+        PointStepperRow(
+          label = stringResource(R.string.tavla_mars_points_title),
+          value = tavlaPoints.mars,
+          range = 0..20,
+        ) { onChange("tavlaMarsPoints", it.toString()) }
+        if (tavlaRules.katmerli) {
+          PointStepperRow(
+            label = stringResource(R.string.tavla_katmerli_points_title),
+            value = tavlaPoints.katmerli,
+            range = 0..20,
+          ) { onChange("tavlaKatmerliPoints", it.toString()) }
+        }
+      }
     }
     GameType.CUSTOM -> {
       val range =
@@ -587,31 +951,44 @@ private fun EndOptions(
   config: Map<String, String>,
   onChange: (String, String) -> Unit,
   targetValues: List<String>,
+  defaultTarget: String? = null,
+  handsValues: List<String> = listOf("5", "10", "15", "20"),
+  defaultHands: String = "15",
+  allowFree: Boolean = false,
 ) {
   val endMode = config["endMode"] ?: "target"
   OptionChips(
     title = stringResource(R.string.generic_end_title),
     options =
-      listOf(
-        "target" to stringResource(R.string.generic_end_target),
-        "hands" to stringResource(R.string.generic_end_hands),
-      ),
+      buildList {
+        add("target" to stringResource(R.string.generic_end_target))
+        add("hands" to stringResource(R.string.generic_end_hands))
+        // Hedefsiz oturum: oyun elle bitirilir (örn. tavlada tek oyunlar).
+        if (allowFree) add("free" to stringResource(R.string.custom_game_end_none))
+      },
     selectedKey = endMode,
     onSelect = { value ->
       onChange("endMode", value)
-      val fallback = if (value == "target") targetValues.last() else if (type == GameType.PISTI) "1" else "15"
-      val current = config["endValue"]
-      val validValues = if (value == "target") targetValues else listOf("1", "5", "10", "15", "20")
-      if (current == null || current !in validValues) onChange("endValue", fallback)
+      if (value != "free") {
+        val fallback =
+          if (value == "target") defaultTarget ?: targetValues.last()
+          else if (type == GameType.PISTI) "1"
+          else defaultHands
+        val current = config["endValue"]
+        val validValues = if (value == "target") targetValues else handsValues + "1"
+        if (current == null || current !in validValues) onChange("endValue", fallback)
+      }
     },
   )
   if (endMode == "target") {
     OptionChips(
       title = stringResource(R.string.pisti_target_title),
       options = targetValues.map { it to it },
-      selectedKey = config["endValue"] ?: targetValues.last(),
+      selectedKey = config["endValue"] ?: defaultTarget ?: targetValues.last(),
       onSelect = { onChange("endValue", it) },
     )
+  } else if (endMode == "free") {
+    // Hedefsiz oturumda değer seçimi yok.
   } else if (type == GameType.PISTI) {
     OptionChips(
       title = stringResource(R.string.generic_end_hands),
@@ -622,8 +999,8 @@ private fun EndOptions(
   } else {
     OptionChips(
       title = stringResource(R.string.generic_end_hands),
-      options = listOf("5", "10", "15", "20").map { it to it },
-      selectedKey = config["endValue"] ?: "15",
+      options = handsValues.map { it to it },
+      selectedKey = config["endValue"] ?: defaultHands,
       onSelect = { onChange("endValue", it) },
     )
   }

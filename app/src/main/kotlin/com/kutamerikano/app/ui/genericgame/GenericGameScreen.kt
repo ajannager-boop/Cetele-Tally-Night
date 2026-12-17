@@ -279,9 +279,12 @@ private fun GenericActiveContent(
           )
           if (GameDefinitions.isTeams(type, config) && players.size == 4) {
             val teamTotals = GameDefinitions.teamTotals(players.map { it.id }, snapshot.totalsByPlayerId)
+            // Klasik eşlide (yeni hesap) takım toplamı başlangıç puanından düşülür.
+            val teamOffset =
+              if (type == GameType.OKEY_CLASSIC && config["teamScoring"] == "team") offset else 0
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-              Text("${stringResource(R.string.generic_team_a)}: ${teamTotals[0]}", fontWeight = FontWeight.Bold)
-              Text("${stringResource(R.string.generic_team_b)}: ${teamTotals[1]}", fontWeight = FontWeight.Bold)
+              Text("${stringResource(R.string.generic_team_a)}: ${(teamTotals[0] ?: 0) + teamOffset}", fontWeight = FontWeight.Bold)
+              Text("${stringResource(R.string.generic_team_b)}: ${(teamTotals[1] ?: 0) + teamOffset}", fontWeight = FontWeight.Bold)
             }
           }
           players.forEach { player ->
@@ -459,7 +462,12 @@ private fun HandHeader(snapshot: GenericSessionSnapshot, roundIndex: Int) {
         if (taker != null) {
           Text(stringResource(R.string.king_taker_format, taker.fullName))
         }
-        Text(stringResource(R.string.king_unit_points_format, def.section.unitPoints))
+        Text(
+          stringResource(
+            R.string.king_unit_points_format,
+            KingEngine.sectionWithPoints(def.section, config).unitPoints,
+          )
+        )
         Text(stringResource(R.string.king_counts_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
         snapshot.playersSeatOrder.forEachIndexed { seat, player ->
           val playedKoz =
@@ -475,8 +483,21 @@ private fun HandHeader(snapshot: GenericSessionSnapshot, roundIndex: Int) {
       }
     }
     if (type == GameType.OKEY_CLASSIC && config["endMode"] == "race") {
-      val remaining = (config["startPoints"]?.toIntOrNull() ?: 0) + (snapshot.totalsByPlayerId.values.minOrNull() ?: 0)
-      Text(stringResource(R.string.okey_remaining_points, remaining))
+      val start = config["startPoints"]?.toIntOrNull() ?: 0
+      // Yeni eşli hesapta kalan, en düşük takım toplamına göre gösterilir.
+      val lowest =
+        if (GameDefinitions.isTeams(type, config) && config["teamScoring"] == "team" &&
+          snapshot.playersSeatOrder.size == 4) {
+          GameDefinitions.teamTotals(
+              snapshot.playersSeatOrder.map { it.id },
+              snapshot.totalsByPlayerId,
+            )
+            .values
+            .minOrNull() ?: 0
+        } else {
+          snapshot.totalsByPlayerId.values.minOrNull() ?: 0
+        }
+      Text(stringResource(R.string.okey_remaining_points, start + lowest))
     }
   }
 }
@@ -512,6 +533,8 @@ private fun storedPenaltyLabel(typeKey: String, label: String): String =
     "geri_toplama" -> stringResource(R.string.penalty_geri_toplama)
     "okey_alinmasi" -> stringResource(R.string.penalty_okey_alinmasi)
     "el_gosterme" -> stringResource(R.string.penalty_el_gosterme)
+    "isler_atma" -> stringResource(R.string.kut_penalty_isler)
+    "speaker_bonus" -> stringResource(R.string.kut_speaker_bonus_title)
     else -> label
   }
 
@@ -767,8 +790,8 @@ private fun Okey101Panel(viewModel: GenericGameViewModel, snapshot: GenericSessi
   val remainingByPlayer = remember(roundIndex) {
     mutableStateMapOf<Long, String>().apply { players.forEach { put(it.id, "0") } }
   }
-  val jokerLeftByPlayer = remember(roundIndex) {
-    mutableStateMapOf<Long, Boolean>().apply { players.forEach { put(it.id, false) } }
+  val jokerCountByPlayer = remember(roundIndex) {
+    mutableStateMapOf<Long, Int>().apply { players.forEach { put(it.id, 0) } }
   }
 
   val teams = GameDefinitions.isTeams(GameType.OKEY_101, snapshot.config)
@@ -781,7 +804,8 @@ private fun Okey101Panel(viewModel: GenericGameViewModel, snapshot: GenericSessi
     }
   val eldenFinish =
     finishType == TileOkeyScoring.FINISH_ELDEN || finishType == TileOkeyScoring.FINISH_ELDEN_OK
-  val partnerZeroApplies = partnerId != null && !eldenFinish
+  val eldenPartnerZero = snapshot.config["eldenPartner"] == "zero"
+  val partnerZeroApplies = partnerId != null && (!eldenFinish || eldenPartnerZero)
 
   val scores =
     TileOkeyScoring.score101(
@@ -789,10 +813,19 @@ private fun Okey101Panel(viewModel: GenericGameViewModel, snapshot: GenericSessi
       finishType = finishType,
       statusByPlayerId = statusByPlayer,
       remainingByPlayerId = players.associate { it.id to (remainingByPlayer[it.id]?.toIntOrNull() ?: 0) },
-      jokerLeftIds = jokerLeftByPlayer.filterValues { it }.keys,
+      jokerLeftIds = emptySet(),
       playerIds = players.map { it.id },
       partnerId = partnerId,
       kafaSoft = snapshot.config["kafa"] == "on",
+      jokerCountByPlayerId = jokerCountByPlayer,
+      finisherPoints = snapshot.config["finisherPoints"]?.toIntOrNull() ?: TileOkeyScoring.FINISHER_POINTS,
+      notOpenPoints = snapshot.config["notOpenPoints"]?.toIntOrNull() ?: TileOkeyScoring.NOT_OPEN_PENALTY,
+      jokerLeftPoints = snapshot.config["jokerLeftPoints"]?.toIntOrNull() ?: TileOkeyScoring.JOKER_LEFT_PENALTY,
+      // Anahtarı taşımayan eski oturumlar eski davranışla devam eder (404×çarpan);
+      // yeni oyunların varsayılanı düz 202'dir (defaultsFor "flat" yazar).
+      pairsNotOpenFlat = snapshot.config["pairsNotOpenRule"] == "flat",
+      eldenPartnerZero = eldenPartnerZero,
+      deckOutRule = snapshot.config["deckOutRule"] ?: TileOkeyScoring.DECK_OUT_FULL,
     )
 
   Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -869,14 +902,16 @@ private fun Okey101Panel(viewModel: GenericGameViewModel, snapshot: GenericSessi
               )
             }
             Row(
-              modifier = Modifier.clickable { jokerLeftByPlayer[player.id] = !(jokerLeftByPlayer[player.id] ?: false) },
+              modifier = Modifier.fillMaxWidth(),
               verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-              Checkbox(
-                checked = jokerLeftByPlayer[player.id] ?: false,
-                onCheckedChange = { jokerLeftByPlayer[player.id] = it },
+              Text(stringResource(R.string.okey101_joker_left), modifier = Modifier.weight(1f))
+              Stepper(
+                value = jokerCountByPlayer[player.id] ?: 0,
+                onChange = { jokerCountByPlayer[player.id] = it.coerceIn(0, 2) },
+                label = stringResource(R.string.okey101_joker_left),
               )
-              Text(stringResource(R.string.okey101_joker_left))
             }
           }
         }
@@ -889,6 +924,7 @@ private fun Okey101Panel(viewModel: GenericGameViewModel, snapshot: GenericSessi
             finisherId?.let { put("finisher", it.toString()) }
             put("finishType", finishType)
             put("statuses", statusByPlayer.entries.joinToString(",") { "${it.key}:${it.value}" })
+            put("jokerCounts", jokerCountByPlayer.entries.joinToString(",") { "${it.key}:${it.value}" })
           }
         viewModel.saveHand(scores, meta)
       },
@@ -925,26 +961,28 @@ private fun ClassicOkeyPanel(viewModel: GenericGameViewModel, snapshot: GenericS
   val config = snapshot.config
   var finisherId by remember(roundIndex) { mutableStateOf<Long?>(null) }
   var finishType by remember(roundIndex) { mutableStateOf(TileOkeyScoring.CLASSIC_NORMAL) }
-  // Gösterge otomatik dönüşümü: önceki elin göstergesinden sonraki oyuncu önerilir.
-  val suggestedIndicatorId: Long? =
-    snapshot.scoredRounds.lastOrNull()?.meta?.get("indicator")?.toLongOrNull()?.let { prevId ->
-      val seat = players.indexOfFirst { it.id == prevId }
-      if (seat >= 0 && players.isNotEmpty()) players[(seat + 1) % players.size].id else null
-    }
-  var indicatorId by remember(roundIndex) { mutableStateOf<Long?>(suggestedIndicatorId) }
-  val dropProfileRaw = config["dropProfile"] ?: "1/2"
+  // Gösterge ön seçimi yok: gösterge, eşini elinde tutan oyuncudur; sırayla
+  // dönmez. Kullanıcı her el kendisi seçer.
+  var indicatorId by remember(roundIndex) { mutableStateOf<Long?>(null) }
+  val indicatorEnabled = (config["indicator"] ?: "on") == "on"
+  val dropProfileRaw = config["dropProfile"] ?: "2/4"
   val dropProfile =
-    if (dropProfileRaw == "custom") "custom:${config["dropBase"] ?: "3"}" else dropProfileRaw
+    if (dropProfileRaw == "custom") "custom:${config["dropBase"] ?: "2"}" else dropProfileRaw
   val teams = GameDefinitions.isTeams(GameType.OKEY_CLASSIC, config)
 
   val scores =
     TileOkeyScoring.scoreClassic(
       finisherId = finisherId,
       finishType = finishType,
-      indicatorId = indicatorId,
+      // Gösterge kapalıysa seçim puanlamaya hiç geçmez.
+      indicatorId = if (indicatorEnabled) indicatorId else null,
       seatPlayerIds = players.map { it.id },
       dropProfile = dropProfile,
       teams = teams,
+      indicatorPoints = config["indicatorPoints"]?.toIntOrNull() ?: TileOkeyScoring.INDICATOR_PENALTY,
+      // Anahtarı taşımayan eski oturumlar eski eşli hesapla devam eder;
+      // yeni oyunlar takım başına bir kez düşer (defaultsFor "team" yazar).
+      legacyTeamScoring = config["teamScoring"] != "team",
     )
 
   Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -964,16 +1002,9 @@ private fun ClassicOkeyPanel(viewModel: GenericGameViewModel, snapshot: GenericS
         onSelect = { finishType = it },
       )
     }
-    if ((config["indicator"] ?: "on") == "on") {
+    if (indicatorEnabled) {
       Text(stringResource(R.string.okey_indicator_select), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
       PlayerChips(players, indicatorId, noneLabel = stringResource(R.string.generic_none)) { indicatorId = it }
-      if (suggestedIndicatorId != null && indicatorId == suggestedIndicatorId) {
-        Text(
-          stringResource(R.string.okey_indicator_auto_hint),
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-      }
     }
     BrandCard(modifier = Modifier.fillMaxWidth()) {
       Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -991,7 +1022,7 @@ private fun ClassicOkeyPanel(viewModel: GenericGameViewModel, snapshot: GenericS
           buildMap {
             finisherId?.let { put("finisher", it.toString()) }
             put("finishType", finishType)
-            indicatorId?.let { put("indicator", it.toString()) }
+            if (indicatorEnabled) indicatorId?.let { put("indicator", it.toString()) }
             put("dropProfile", dropProfile)
           }
         viewModel.saveHand(scores, meta)
@@ -1020,17 +1051,24 @@ private fun KingPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionS
   val handIndexZeroBased = snapshot.scoredRoundCount
   val selectorSeat = KingEngine.selectorSeatForHand(handIndexZeroBased, players.size)
   val selector = players.getOrNull(selectorSeat)
+  val firstFourPenaltyOnly = KingEngine.firstFourPenaltyOnly(snapshot.config)
   val availableSections =
-    if (mode == KingEngine.MODE_CHOICE) {
-      KingEngine.choiceAvailableSections(selectorSeat, playedSelections, handIndexZeroBased)
-    } else {
-      listOf(def.section)
-    }
+    (if (mode == KingEngine.MODE_CHOICE) {
+        KingEngine.choiceAvailableSections(
+          selectorSeat,
+          playedSelections,
+          handIndexZeroBased,
+          firstFourPenaltyOnly,
+        )
+      } else {
+        listOf(def.section)
+      })
+      .map { KingEngine.sectionWithPoints(it, snapshot.config) }
   var selectedSectionKey by remember(roundIndex) { mutableStateOf<String?>(null) }
   val chosenSection =
     availableSections.firstOrNull { it.key == selectedSectionKey }
       ?: availableSections.firstOrNull()
-      ?: def.section
+      ?: KingEngine.sectionWithPoints(def.section, snapshot.config)
   val section = chosenSection
   val takerSeatForMeta = if (mode == KingEngine.MODE_CHOICE) selectorSeat else def.takerSeat
 
@@ -1044,41 +1082,64 @@ private fun KingPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionS
         style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.SemiBold,
       )
-      if (availableSections.size > 1) {
-        Text(
-          stringResource(R.string.king_choose_section),
-          style = MaterialTheme.typography.titleSmall,
-          fontWeight = FontWeight.SemiBold,
-        )
-        Row(
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-          modifier = Modifier.horizontalScroll(rememberScrollState()),
-        ) {
-          availableSections.forEach { available ->
-            val isSelected = available.key == chosenSection.key
-            Surface(
-              shape = RoundedCornerShape(50),
+      Text(
+        stringResource(R.string.king_choose_section),
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+      )
+      // Bütün cezalar sayaçlarıyla görünür; oyunda 2 kez oynanmış (ya da
+      // seçenin zaten seçtiği) ceza pasif/işaretli durur, seçilemez.
+      val playCounts = KingEngine.penaltyPlayCounts(playedSelections)
+      val availableKeys = availableSections.map { it.key }.toSet()
+      val kozBlockedByFirstFour =
+        firstFourPenaltyOnly && handIndexZeroBased < 4 &&
+          KingEngine.KOZ.key !in availableKeys
+      val shownSections =
+        KingEngine.penaltySections +
+          if (kozBlockedByFirstFour) emptyList() else listOf(KingEngine.KOZ)
+      Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+      ) {
+        shownSections.forEach { shown ->
+          val isSelected = shown.key == chosenSection.key
+          val enabled = shown.key in availableKeys
+          Surface(
+            shape = RoundedCornerShape(50),
+            color =
+              when {
+                isSelected -> MaterialTheme.colorScheme.primaryContainer
+                enabled -> MaterialTheme.colorScheme.surfaceVariant
+                else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+              },
+            modifier =
+              Modifier.heightIn(min = 48.dp)
+                .semantics {
+                  role = Role.RadioButton
+                  this.selected = isSelected
+                }
+                .clickable(enabled = enabled) { selectedSectionKey = shown.key },
+          ) {
+            Text(
+              if (shown.key == KingEngine.KOZ.key) {
+                stringResource(kingSectionRes(shown.key))
+              } else {
+                stringResource(
+                  R.string.king_section_played_format,
+                  stringResource(kingSectionRes(shown.key)),
+                  playCounts[shown.key] ?: 0,
+                )
+              },
+              modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
+              style = MaterialTheme.typography.labelLarge,
+              fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
               color =
-                if (isSelected) MaterialTheme.colorScheme.primaryContainer
-                else MaterialTheme.colorScheme.surfaceVariant,
-              modifier =
-                Modifier.heightIn(min = 48.dp)
-                  .semantics {
-                    role = Role.RadioButton
-                    this.selected = isSelected
-                  }
-                  .clickable { selectedSectionKey = available.key },
-            ) {
-              Text(
-                stringResource(kingSectionRes(available.key)),
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                color =
-                  if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
-                  else MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-            }
+                when {
+                  isSelected -> MaterialTheme.colorScheme.onPrimaryContainer
+                  enabled -> MaterialTheme.colorScheme.onSurfaceVariant
+                  else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                },
+            )
           }
         }
       }
@@ -1132,27 +1193,57 @@ private fun KingPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionS
             color = MaterialTheme.colorScheme.error,
           )
         }
+        var confirmMismatch by remember(roundIndex) { mutableStateOf(false) }
+        fun saveCounts() {
+          val counts = players.associate { it.id to (texts[it.id]?.toIntOrNull() ?: 0) }
+          val scores = KingEngine.scoresForCounts(section, counts)
+          val meta =
+            buildMap {
+              put("section", section.key)
+              put("takerSeat", takerSeatForMeta.toString())
+              put("counts", counts.entries.joinToString(",") { "${it.key}:${it.value}" })
+              if (mode == KingEngine.MODE_CHOICE) put("selector", selectorSeat.toString())
+              if (section.key == KingEngine.KOZ.key) put("trump", trump)
+              if (section.key == KingEngine.KOZ.key && counts.values.any { it >= threshold }) {
+                put("kingMade", "1")
+              }
+            }
+          viewModel.saveHand(scores, meta)
+        }
         Button(
           onClick = {
-            val counts = players.associate { it.id to (texts[it.id]?.toIntOrNull() ?: 0) }
-            val scores = KingEngine.scoresForCounts(section, counts)
-            val meta =
-              buildMap {
-                put("section", section.key)
-                put("takerSeat", takerSeatForMeta.toString())
-                put("counts", counts.entries.joinToString(",") { "${it.key}:${it.value}" })
-                if (mode == KingEngine.MODE_CHOICE) put("selector", selectorSeat.toString())
-                if (section.key == KingEngine.KOZ.key) put("trump", trump)
-                if (section.key == KingEngine.KOZ.key && counts.values.any { it >= threshold }) {
-                  put("kingMade", "1")
-                }
-              }
-            viewModel.saveHand(scores, meta)
+            // Sayı toplamı beklenenle uyuşmazsa sessizce kaydedilmez;
+            // önce onay diyaloğu gösterilir.
+            if (total != section.expectedTotal) confirmMismatch = true else saveCounts()
           },
           modifier = Modifier.fillMaxWidth(),
         ) {
           Icon(Icons.Rounded.Check, contentDescription = null)
           Text(stringResource(R.string.generic_save_hand), modifier = Modifier.padding(start = 8.dp))
+        }
+        if (confirmMismatch) {
+          AlertDialog(
+            onDismissRequest = { confirmMismatch = false },
+            title = { Text(stringResource(R.string.king_counts_mismatch_title)) },
+            text = {
+              Text(stringResource(R.string.king_counts_expected, section.expectedTotal, total))
+            },
+            confirmButton = {
+              TextButton(
+                onClick = {
+                  confirmMismatch = false
+                  saveCounts()
+                }
+              ) {
+                Text(stringResource(R.string.king_save_anyway))
+              }
+            },
+            dismissButton = {
+              TextButton(onClick = { confirmMismatch = false }) {
+                Text(stringResource(R.string.common_cancel))
+              }
+            },
+          )
         }
       }
     }
@@ -1172,7 +1263,7 @@ private fun KingPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionS
           onClick = {
             selected?.let { sel ->
               viewModel.saveHand(
-                KingEngine.scoresForRifki(sel, players.map { it.id }),
+                KingEngine.scoresForRifki(sel, players.map { it.id }, section.unitPoints),
                 buildMap {
                   put("section", section.key)
                   put("takerSeat", takerSeatForMeta.toString())
@@ -1209,7 +1300,12 @@ private fun KingPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionS
           onClick = {
             if (twelfth != null && thirteenth != null) {
               viewModel.saveHand(
-                KingEngine.scoresForSonIki(twelfth!!, thirteenth!!, players.map { it.id }),
+                KingEngine.scoresForSonIki(
+                  twelfth!!,
+                  thirteenth!!,
+                  players.map { it.id },
+                  section.unitPoints,
+                ),
                 buildMap {
                   put("section", section.key)
                   put("takerSeat", takerSeatForMeta.toString())
@@ -1240,7 +1336,14 @@ private fun BatakPanel(viewModel: GenericGameViewModel, snapshot: GenericSession
   val zeroPenalty = (config["zeroPenalty"] ?: "on") == "on"
   val zeroMode = config["zeroMode"] ?: BatakEngine.ZERO_FIXED
   val kozSoz = (config["kozSoz"] ?: "on") == "on"
+  // Anahtarsız eski oturumlarda 3+ fazla cezası kapalı devam eder;
+  // yeni oyunlarda defaultsFor açık getirir.
   val kozOver = (config["kozOver"] ?: "off") == "on"
+  // Eşlide savunan takım toplamı yalnız yeni oyunlarda (anahtar varsa);
+  // eski oturumlar bireysel hesapla devam eder.
+  val defenderTeamTotal = config["teamDefenderScoring"] == "team"
+  val othersPerTrick = config["othersPerTrick"]?.toIntOrNull()
+  val zeroFixedPoints = config["zeroFixedPoints"]?.toIntOrNull()
   val isTeamsMode = mode == BatakEngine.MODE_TEAMS
   val texts = remember(roundIndex) {
     mutableStateMapOf<Long, String>().apply { players.forEach { put(it.id, "0") } }
@@ -1248,11 +1351,11 @@ private fun BatakPanel(viewModel: GenericGameViewModel, snapshot: GenericSession
   var bidderId by remember(roundIndex) { mutableStateOf<Long?>(null) }
   var bid by remember(roundIndex) { mutableStateOf(if (isTeamsMode) 90 else 70) }
   var trump by remember(roundIndex) { mutableStateOf("spades") }
-  // Sözlü Koz Maça: her oyuncu kendi sözünü söyler (0-13 el); önizleme ve kayıt bu haritadan türetilir.
+  // Sözlü Koz Maça: her oyuncu kendi sözünü söyler (1-13 el); önizleme ve kayıt bu haritadan türetilir.
   val contractsByPlayer = remember(roundIndex) {
-    mutableStateMapOf<Long, Int>().apply { players.forEach { put(it.id, 7) } }
+    mutableStateMapOf<Long, Int>().apply { players.forEach { put(it.id, 3) } }
   }
-  val appliedContracts: Map<Long, Int> = players.associate { it.id to (contractsByPlayer[it.id] ?: 7) }
+  val appliedContracts: Map<Long, Int> = players.associate { it.id to (contractsByPlayer[it.id] ?: 3) }
 
   val hands = players.associate { it.id to (texts[it.id]?.toIntOrNull() ?: 0) }
   val bidOptions = BatakEngine.bidOptions(mode)
@@ -1264,7 +1367,10 @@ private fun BatakPanel(viewModel: GenericGameViewModel, snapshot: GenericSession
         if (kozSoz) {
           BatakEngine.scoreKozMacaSozlu(hands, appliedContracts, overPenalty = kozOver)
         } else {
-          BatakEngine.scoreHand(mode, profile, null, bid, hands, zeroPenalty, zeroMode)
+          BatakEngine.scoreHand(
+            mode, profile, null, bid, hands, zeroPenalty, zeroMode,
+            othersPerTrick = othersPerTrick, zeroFixedPoints = zeroFixedPoints,
+          )
         }
       isTeamsMode ->
         if (bidderId == null) {
@@ -1280,12 +1386,22 @@ private fun BatakPanel(viewModel: GenericGameViewModel, snapshot: GenericSession
             playerIdsSeatOrder = players.map { it.id },
             zeroPenaltyEnabled = zeroPenalty,
             zeroMode = zeroMode,
+            defenderTeamTotal = defenderTeamTotal,
+            othersPerTrick = othersPerTrick,
+            zeroFixedPoints = zeroFixedPoints,
           )
         }
-      bidderId == null -> BatakEngine.scoreHand(mode, profile, null, bid, hands, zeroPenalty, zeroMode)
+      bidderId == null ->
+        BatakEngine.scoreHand(
+          mode, profile, null, bid, hands, zeroPenalty, zeroMode,
+          othersPerTrick = othersPerTrick, zeroFixedPoints = zeroFixedPoints,
+        )
       else -> {
         val chosenBidder = bidderId
-        BatakEngine.scoreHand(mode, profile, chosenBidder, bid, hands, zeroPenalty, zeroMode)
+        BatakEngine.scoreHand(
+          mode, profile, chosenBidder, bid, hands, zeroPenalty, zeroMode,
+          othersPerTrick = othersPerTrick, zeroFixedPoints = zeroFixedPoints,
+        )
       }
     }
   val totalHands = hands.values.sum()
@@ -1346,8 +1462,8 @@ private fun BatakPanel(viewModel: GenericGameViewModel, snapshot: GenericSession
           KutAvatar(player, sizeDp = 36)
           Text(player.fullName, modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
           Stepper(
-            value = contractsByPlayer[player.id] ?: 7,
-            onChange = { value -> contractsByPlayer[player.id] = value.coerceIn(0, 13) },
+            value = contractsByPlayer[player.id] ?: 3,
+            onChange = { value -> contractsByPlayer[player.id] = value.coerceIn(1, 13) },
             label = "${player.fullName} ${stringResource(R.string.batak_contract_title)}",
           )
         }
@@ -1385,7 +1501,7 @@ private fun BatakPanel(viewModel: GenericGameViewModel, snapshot: GenericSession
         Text(player.fullName, modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
         Stepper(
           value = hands[player.id] ?: 0,
-          onChange = { texts[player.id] = it.toString() },
+          onChange = { texts[player.id] = it.coerceIn(0, expected).toString() },
           label = "${player.fullName} ${stringResource(R.string.batak_hands_title)}",
         )
       }
@@ -1440,7 +1556,9 @@ private fun BatakPanel(viewModel: GenericGameViewModel, snapshot: GenericSession
           }
         viewModel.saveHand(preview, meta)
       },
-      enabled = mode == BatakEngine.MODE_KOZ_MACA || bidderId != null,
+      // İmkânsız el toplamı (13/16 değil) kaydedilemez.
+      enabled =
+        totalHands == expected && (mode == BatakEngine.MODE_KOZ_MACA || bidderId != null),
       modifier = Modifier.fillMaxWidth(),
     ) {
       Icon(Icons.Rounded.Check, contentDescription = null)
@@ -1494,45 +1612,55 @@ private fun PistiPanel(viewModel: GenericGameViewModel, snapshot: GenericSession
       }
     }
 
-  val scoresA = PistiEngine.scoreSide(computedInputs[0])
-  val scoresB =
-    if (sideCount == 2) PistiEngine.scoreSide(computedInputs[1]) else 0
+  val pistiPoints = PistiEngine.pointsFromConfig(snapshot.config)
 
+  // İmkânsız kayıt kaydedilemez: doğrulama hatası varken Kaydet kapalıdır.
+  // Piştiler hariç toplam kontrolü pişti varken de çalışır (varsayılan 16,
+  // kartlar eşitse 13).
+  val validationErrors =
+    if (sideCount == 2) {
+      PistiEngine.validate(computedInputs[0], computedInputs[1], pistiPoints)
+    } else {
+      emptySet()
+    }
   val cardsTotal = computedInputs.sumOf { it.cardsTaken ?: 0 }
-  val pistiTotal = computedInputs.sumOf { it.pistiCount }
-  val aceTotal = computedInputs.sumOf { it.aceCount }
-  val jackTotal = computedInputs.sumOf { it.jackCount }
-  val specialDuplicates =
-    computedInputs.sumOf { if (it.hasSinek2) 1 else 0 } > 1
-  val karoDuplicates =
-    computedInputs.sumOf { if (it.hasKaro10) 1 else 0 } > 1
-  val mostDuplicates = computedInputs.sumOf { if (it.mostCards) 1 else 0 } > 1
-  // Pişti puanları hariç kart puanları toplamı doğru elde 16 olmalıdır (as 4 + vale 4 +
-  // sinek ikili 2 + karo onlu 3 + en çok kart 3; en çok kartta eşitlikte toplam 13 kalır).
+  val tieCards = bothTaken && takenBySide[0] == takenBySide[1]
   val cardsPointsTotal =
     computedInputs.sumOf { side ->
-      PistiEngine.scoreSide(side) - side.pistiCount * 10 - side.valePistiCount * 20
+      PistiEngine.scoreSide(side, pistiPoints) -
+        side.pistiCount * pistiPoints.pisti -
+        side.valePistiCount * pistiPoints.valePisti
     }
   val warningMessages = buildList {
-    if (cardsTotal in 1..51 || (cardsTaken.values.any { it.isNotEmpty() } && cardsTotal != 52)) {
-      add(
-        stringResource(
-          R.string.pisti_warn_cards,
-          if (cardsTaken.values.any { it.isNotEmpty() }) cardsTotal else 0,
-        ),
-      )
+    if (PistiEngine.ValidationError.CARDS_TOTAL in validationErrors) {
+      add(stringResource(R.string.pisti_warn_cards, cardsTotal))
     }
-    if (aceTotal > 4 || jackTotal > 4) {
-      add(
-        stringResource(R.string.pisti_warn_ace_jack),
-      )
+    if (PistiEngine.ValidationError.ACE_JACK_TOTAL in validationErrors) {
+      add(stringResource(R.string.pisti_warn_ace_jack))
     }
-    if (specialDuplicates || karoDuplicates || mostDuplicates) {
+    if (
+      PistiEngine.ValidationError.SPECIAL_CARD in validationErrors ||
+        PistiEngine.ValidationError.MOST_CARDS_DUPLICATE in validationErrors
+    ) {
       add(stringResource(R.string.pisti_warn_duplicate))
     }
-    if (pistiTotal == 0 && sideCount == 2 && cardsPointsTotal != 16 &&
-      !(bothTaken && takenBySide[0] == takenBySide[1])) {
-      add(stringResource(R.string.pisti_warn_total, cardsPointsTotal))
+    if (PistiEngine.ValidationError.VALE_PISTI_JACKS in validationErrors) {
+      add(stringResource(R.string.pisti_warn_vale_jacks))
+    }
+    if (
+      PistiEngine.ValidationError.COUNT_OUT_OF_RANGE in validationErrors ||
+        PistiEngine.ValidationError.CARDS_TOO_FEW in validationErrors
+    ) {
+      add(stringResource(R.string.pisti_warn_count_range))
+    }
+    if (PistiEngine.ValidationError.POINTS_TOTAL in validationErrors) {
+      add(
+        stringResource(
+          R.string.pisti_warn_total,
+          pistiPoints.cardPointsTotal(mostCardsAwarded = !tieCards),
+          cardsPointsTotal,
+        ),
+      )
     }
   }
 
@@ -1545,10 +1673,10 @@ private fun PistiPanel(viewModel: GenericGameViewModel, snapshot: GenericSession
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         StepperRow(stringResource(R.string.pisti_count), input.pistiCount) {
-          setSide(sideIndex, input.copy(pistiCount = it.coerceAtLeast(0)))
+          setSide(sideIndex, input.copy(pistiCount = it.coerceIn(0, 26)))
         }
         StepperRow(stringResource(R.string.pisti_vale), input.valePistiCount) {
-          setSide(sideIndex, input.copy(valePistiCount = it.coerceAtLeast(0)))
+          setSide(sideIndex, input.copy(valePistiCount = it.coerceIn(0, 2)))
         }
         StepperRow(stringResource(R.string.pisti_aces), input.aceCount) {
           setSide(sideIndex, input.copy(aceCount = it.coerceIn(0, 4)))
@@ -1562,12 +1690,16 @@ private fun PistiPanel(viewModel: GenericGameViewModel, snapshot: GenericSession
         CheckRow(stringResource(R.string.pisti_karo10), input.hasKaro10) {
           setSide(sideIndex, input.copy(hasKaro10 = it))
         }
-        CheckRow(stringResource(R.string.pisti_most_cards), input.mostCards) {
-          setSide(sideIndex, input.copy(mostCards = it))
+        // Kart sayıları girilmişse en çok kart otomatik hesaplanır ve
+        // salt-okunur gösterilir; onay kutusu çakışmayı önlemek için gizlenir.
+        if (!bothTaken) {
+          CheckRow(stringResource(R.string.pisti_most_cards), input.mostCards) {
+            setSide(sideIndex, input.copy(mostCards = it))
+          }
         }
         OutlinedTextField(
           value = cardsTaken[sideIndex] ?: "",
-          onValueChange = { cardsTaken[sideIndex] = it.filter { c -> c.isDigit() } },
+          onValueChange = { cardsTaken[sideIndex] = it.filter { c -> c.isDigit() }.take(2) },
           label = { Text(stringResource(R.string.pisti_cards_taken)) },
           singleLine = true,
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -1585,7 +1717,10 @@ private fun PistiPanel(viewModel: GenericGameViewModel, snapshot: GenericSession
           )
         }
         Text(
-          stringResource(R.string.pisti_side_score_format, PistiEngine.scoreSide(computedInputs[sideIndex])),
+          stringResource(
+            R.string.pisti_side_score_format,
+            PistiEngine.scoreSide(computedInputs[sideIndex], pistiPoints),
+          ),
           fontWeight = FontWeight.SemiBold,
         )
       }
@@ -1606,7 +1741,7 @@ private fun PistiPanel(viewModel: GenericGameViewModel, snapshot: GenericSession
       onClick = {
         val scores = mutableMapOf<Long, Int>()
         computedInputs.forEachIndexed { index, input ->
-          val score = PistiEngine.scoreSide(input)
+          val score = PistiEngine.scoreSide(input, pistiPoints)
           sidePlayers[index].forEach { scores[it.id] = score }
         }
         val meta =
@@ -1617,6 +1752,7 @@ private fun PistiPanel(viewModel: GenericGameViewModel, snapshot: GenericSession
           }.joinToString(";")
         viewModel.saveHand(scores, mapOf("sides" to meta))
       },
+      enabled = validationErrors.isEmpty(),
       modifier = Modifier.fillMaxWidth(),
     ) {
       Icon(Icons.Rounded.Check, contentDescription = null)
@@ -1633,22 +1769,31 @@ private fun TavlaPanel(viewModel: GenericGameViewModel, snapshot: GenericSession
   var winnerId by remember(roundIndex) { mutableStateOf<Long?>(null) }
   var type by remember(roundIndex) { mutableStateOf(TavlaEngine.TYPE_NORMAL) }
   var cube by remember(roundIndex) { mutableStateOf(1) }
-  val cubeOn = (config["cube"] ?: "on") == "on"
-  val katmerliOn = (config["katmerli"] ?: "on") == "on"
+  // Anahtarları taşımayan eski oturumlar eski varsayılanla (üçü de açık) açılır.
+  val tavlaRules = TavlaEngine.rulesFromConfig(config)
+  val cubeOn = tavlaRules.cube
+  val katmerliOn = tavlaRules.katmerli
   // Crawford: bir oyuncu hedefe 1 kala ilk kez ulaştığında sonraki elde küp kullanılamaz.
   // O el oynanıp rakip kazanırsa küp geri döner (post-Crawford); meta'daki "crawford" işaretiyle izlenir.
-  val crawfordOn = (config["crawford"] ?: "on") == "on"
+  val crawfordOn = tavlaRules.crawford
+  val tavlaPoints = TavlaEngine.pointsFromConfig(config)
   val target = if (config["endMode"] == "target") config["endValue"]?.toIntOrNull() ?: 0 else 0
   val totalsNow = snapshot.totalsByPlayerId
   val crawfordPlayed = snapshot.scoredRounds.any { it.meta["crawford"] == "1" }
   // Çift maç puanında (iki taraf da hedefe 1 kala) küp ölüdür: tek elde maç biter,
   // bu yüzden Crawford oynanmış olsa bile küp gösterilmez (USBGF dead cube kuralı).
+  // Bu el Crawford eli değildir; etiketi de ayrıdır.
   val bothAtMatchPoint = target > 1 && totalsNow.values.count { it == target - 1 } >= 2
-  val crawfordActive =
-    crawfordOn && cubeOn && target > 1 &&
-      (bothAtMatchPoint || (!crawfordPlayed && totalsNow.values.any { it == target - 1 }))
-  val effectiveCube = if (crawfordActive) 1 else cube
-  val points = TavlaEngine.pointsFor(type, if (cubeOn) effectiveCube else 1)
+  val deadCubeGame = crawfordOn && cubeOn && bothAtMatchPoint
+  val crawfordGame =
+    crawfordOn && cubeOn && target > 1 && !bothAtMatchPoint &&
+      !crawfordPlayed && totalsNow.values.any { it == target - 1 }
+  val cubeLocked = crawfordGame || deadCubeGame
+  val effectiveCube = if (cubeLocked) 1 else cube
+  // Pas: pas veren, katlamadan önceki küp değeriyle normal oyun kaybeder;
+  // seçilen küp değeri önceki değerdir, puan otomatik hesaplanır.
+  val points =
+    TavlaEngine.pointsFor(type, if (cubeOn) effectiveCube else 1, tavlaPoints)
 
   Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     Text(stringResource(R.string.tavla_winner_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
@@ -1658,17 +1803,34 @@ private fun TavlaPanel(viewModel: GenericGameViewModel, snapshot: GenericSession
         add(TavlaEngine.TYPE_NORMAL to stringResource(R.string.tavla_type_normal))
         add(TavlaEngine.TYPE_MARS to stringResource(R.string.tavla_type_mars))
         if (katmerliOn) add(TavlaEngine.TYPE_KATMERLI to stringResource(R.string.tavla_type_katmerli))
+        // Pas yalnız küp varken ve küp kilitli değilken anlamlıdır.
+        if (cubeOn && !cubeLocked) {
+          add(TavlaEngine.TYPE_DROP to stringResource(R.string.tavla_type_drop))
+        }
       }
     OptionChips(stringResource(R.string.tavla_type_title), typeOptions, type) { type = it }
-    if (crawfordActive) {
+    if (type == TavlaEngine.TYPE_DROP) {
       Text(
-        stringResource(R.string.tavla_crawford_note),
+        stringResource(R.string.tavla_drop_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
+    if (cubeLocked) {
+      Text(
+        stringResource(
+          if (deadCubeGame) R.string.tavla_dead_cube_note else R.string.tavla_crawford_note
+        ),
         color = MaterialTheme.colorScheme.primary,
         fontWeight = FontWeight.SemiBold,
       )
     } else if (cubeOn) {
       OptionChips(
-        title = stringResource(R.string.tavla_cube_title),
+        title =
+          stringResource(
+            if (type == TavlaEngine.TYPE_DROP) R.string.tavla_drop_cube_title
+            else R.string.tavla_cube_title
+          ),
         options = TavlaEngine.cubeValues.map { it.toString() to it.toString() },
         selectedKey = cube.toString(),
         onSelect = { cube = it.toIntOrNull() ?: 1 },
@@ -1685,7 +1847,8 @@ private fun TavlaPanel(viewModel: GenericGameViewModel, snapshot: GenericSession
             put("winner", winner.toString())
             put("type", type)
             put("cube", effectiveCube.toString())
-            if (crawfordActive) put("crawford", "1")
+            if (crawfordGame) put("crawford", "1")
+            if (deadCubeGame) put("deadCube", "1")
           },
         )
       },
@@ -1847,9 +2010,16 @@ internal fun GenericResultContent(
           )
         }
         if (type == GameType.KING) {
-          val balanced = totals.values.sum() == 0
+          // Beklenen toplam ayarlanan puanlardan türetilir (varsayılanlarla 0).
+          val expectedTotal = KingEngine.expectedMatchTotal(config)
+          val actualTotal = totals.values.sum()
+          val balanced = actualTotal == expectedTotal
           Text(
-            stringResource(if (balanced) R.string.king_sum_zero_ok else R.string.king_sum_zero_warn),
+            if (balanced) {
+              stringResource(R.string.king_sum_ok_format, expectedTotal)
+            } else {
+              stringResource(R.string.king_sum_warn_format, expectedTotal, actualTotal)
+            },
             color = if (balanced) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
             textAlign = TextAlign.Center,
           )
@@ -1885,11 +2055,24 @@ internal fun GenericResultContent(
           }
           if (type == GameType.KING) {
             val total = (totals[playerId] ?: 0) + offset
+            // Batan sınırı config'ten; anahtarsız eski oturumlarda 0'ın altı.
+            val status = KingEngine.statusFor(total, config["kingBatanRule"])
             Text(
-              stringResource(if (total >= 0) R.string.king_out else R.string.king_in),
+              stringResource(
+                when (status) {
+                  KingEngine.KingStatus.OUT -> R.string.king_out
+                  KingEngine.KingStatus.BETWEEN -> R.string.king_between
+                  KingEngine.KingStatus.BATAN -> R.string.king_in
+                }
+              ),
               style = MaterialTheme.typography.labelLarge,
               fontWeight = FontWeight.Bold,
-              color = if (total >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+              color =
+                when (status) {
+                  KingEngine.KingStatus.OUT -> MaterialTheme.colorScheme.primary
+                  KingEngine.KingStatus.BETWEEN -> MaterialTheme.colorScheme.onSurfaceVariant
+                  KingEngine.KingStatus.BATAN -> MaterialTheme.colorScheme.error
+                },
             )
           }
           Text(

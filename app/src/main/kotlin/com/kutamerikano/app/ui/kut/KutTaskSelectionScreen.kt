@@ -47,34 +47,8 @@ fun KutTaskSelectionScreen(
   val remaining = KutEngine.remainingTasks(series, state.completedTaskKeys)
   val speakerName = state.players.firstOrNull { it.id == state.speakerPlayerId }?.fullName ?: ""
 
-  // Normal görevler bittiğinde Arabitiş son oyundan hemen önce forced olarak açılabilir
-  // (aksi halde seçilebilir görev kalmaz); son turda ise Final doğrudan seçilebilir.
-  val arabitiesAvailable =
-    KutEngine.isArabitiesAvailable(
-      enabled = state.arabitiesEnabled,
-      used = state.arabitiesUsed,
-      roundIndex = state.roundIndex,
-      totalRounds = state.totalRounds,
-      completedRounds = state.completedTaskKeys.size,
-    ) ||
-      (state.arabitiesEnabled &&
-        !state.arabitiesUsed &&
-        remaining.isEmpty() &&
-        state.roundIndex < state.totalRounds)
-  val arabitiesLockRes =
-    when {
-      state.arabitiesUsed -> R.string.kut_locked_used
-      state.roundIndex <= 1 -> R.string.kut_locked_first_round
-      state.roundIndex > state.totalRounds - 2 -> R.string.kut_locked_before_final
-      state.completedTaskKeys.size < 1 -> R.string.kut_locked_not_spoken
-      else -> R.string.kut_locked_not_spoken
-    }
-
-  val arabitiesDone = state.arabitiesUsed || !state.arabitiesEnabled
-  val finalAvailable =
-    remaining.isEmpty() &&
-      (arabitiesDone || state.roundIndex >= state.totalRounds) &&
-      !state.isFinalRound
+  // Elden Bitiş her zaman son oyundur: normal görevler bitmeden seçilemez.
+  val finalAvailable = remaining.isEmpty() && !state.isFinalRound
 
   Scaffold(containerColor = Color.Transparent, 
     modifier = modifier,
@@ -116,29 +90,6 @@ fun KutTaskSelectionScreen(
           enabled = true,
           onClick = { viewModel.selectTask(key) { onTaskSelected() } },
         )
-      }
-
-      if (state.arabitiesEnabled) {
-        item {
-          Text(
-            stringResource(R.string.kut_special_games),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(top = 16.dp),
-          )
-        }
-        item {
-          KutTaskRow(
-            title = stringResource(R.string.kut_task_arabitis),
-            enabled = arabitiesAvailable,
-            lockText = if (arabitiesAvailable) null else stringResource(arabitiesLockRes),
-            onClick = {
-              if (arabitiesAvailable) {
-                viewModel.selectTask(KutEngine.ARABITIS_KEY) { onTaskSelected() }
-              }
-            },
-          )
-        }
       }
 
       item {

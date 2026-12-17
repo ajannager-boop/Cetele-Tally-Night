@@ -3,6 +3,7 @@ package com.kutamerikano.app.ui.kut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,11 +36,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kutamerikano.app.R
 import com.kutamerikano.app.games.kut.KutEngine
+import com.kutamerikano.app.games.kut.KutSpeakerOutcome
 import com.kutamerikano.app.games.kut.KutTask
 import com.kutamerikano.app.ui.design.BrandCard
 import com.kutamerikano.app.ui.design.GameFeedbackKind
 import com.kutamerikano.app.ui.design.rememberGameFeedback
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun KutScoreEntryScreen(
   viewModel: KutGameViewModel,
@@ -57,6 +60,18 @@ fun KutScoreEntryScreen(
     )
   }
   var showError by remember(roundKey) { mutableStateOf(false) }
+  // Konuşan bonusu açıkken konuşanın durumu; düzenleme girişinde kayıtlı bonusdan
+  // türetilir (bonus kalemi akışla geç gelirse seçim ona göre güncellenir).
+  val existingSpeakerBonus = state.speakerBonusPointsFor(state.speakerPlayerId)
+  var speakerOutcome by remember(roundKey, existingSpeakerBonus) {
+    mutableStateOf(
+      when {
+        existingSpeakerBonus < 0 -> KutSpeakerOutcome.FINISHED
+        existingSpeakerBonus > 0 -> KutSpeakerOutcome.NOT_OPENED
+        else -> KutSpeakerOutcome.OPENED
+      }
+    )
+  }
   val feedback = rememberGameFeedback()
 
   val currentTask = state.currentTaskKey?.let { KutTask.byKey(it) }
@@ -82,7 +97,10 @@ fun KutScoreEntryScreen(
               }.toMap()
             if (parsed.size == state.players.size) {
               showError = false
-              viewModel.saveScores(parsed) {
+              viewModel.saveScores(
+                parsed,
+                speakerOutcome = if (state.speakerBonusEnabled) speakerOutcome else null,
+              ) {
                 feedback.play(GameFeedbackKind.SAVE)
                 onSaved()
               }
@@ -122,6 +140,53 @@ fun KutScoreEntryScreen(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
+        }
+      }
+      if (state.speakerBonusEnabled) {
+        item {
+          val speakerName =
+            state.players.firstOrNull { it.id == state.speakerPlayerId }?.fullName ?: ""
+          BrandCard(modifier = Modifier.fillMaxWidth()) {
+            Column(
+              modifier = Modifier.padding(12.dp),
+              verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Text(
+                stringResource(
+                  R.string.kut_speaker_bonus_entry_title,
+                  speakerName,
+                  state.speakerBonusPoints,
+                ),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+              )
+              FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                KutSpeakerOutcomeChip(
+                  label =
+                    stringResource(
+                      R.string.kut_speaker_outcome_finished,
+                      state.speakerBonusPoints,
+                    ),
+                  selected = speakerOutcome == KutSpeakerOutcome.FINISHED,
+                  onClick = { speakerOutcome = KutSpeakerOutcome.FINISHED },
+                )
+                KutSpeakerOutcomeChip(
+                  label = stringResource(R.string.kut_speaker_outcome_opened),
+                  selected = speakerOutcome == KutSpeakerOutcome.OPENED,
+                  onClick = { speakerOutcome = KutSpeakerOutcome.OPENED },
+                )
+                KutSpeakerOutcomeChip(
+                  label =
+                    stringResource(
+                      R.string.kut_speaker_outcome_not_opened,
+                      state.speakerBonusPoints,
+                    ),
+                  selected = speakerOutcome == KutSpeakerOutcome.NOT_OPENED,
+                  onClick = { speakerOutcome = KutSpeakerOutcome.NOT_OPENED },
+                )
+              }
+            }
+          }
         }
       }
       items(state.players, key = { it.id }) { player ->
@@ -187,6 +252,15 @@ fun KutScoreEntryScreen(
       }
     }
   }
+}
+
+@Composable
+private fun KutSpeakerOutcomeChip(label: String, selected: Boolean, onClick: () -> Unit) {
+  androidx.compose.material3.FilterChip(
+    selected = selected,
+    onClick = onClick,
+    label = { Text(label) },
+  )
 }
 
 @Composable

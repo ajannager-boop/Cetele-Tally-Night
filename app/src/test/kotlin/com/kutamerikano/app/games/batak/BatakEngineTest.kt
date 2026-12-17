@@ -168,4 +168,97 @@ class BatakEngineTest {
     assertTrue(BatakEngine.handTotalIsValid(BatakEngine.MODE_AUCTION, hands))
     assertFalse(BatakEngine.handTotalIsValid(BatakEngine.MODE_GOMMELI, hands))
   }
+
+  @Test
+  fun teams_defenderTeamTotalWrittenToBothPartners() {
+    // Savunanlar 3+1 el: yaygın kural takım toplamı +4/+4 (10 katında +40/+40).
+    val four = mapOf(1L to 5, 2L to 3, 3L to 4, 4L to 1)
+    val scores = BatakEngine.scoreTeamsHand(
+      profile = BatakEngine.PROFILE_EL_KADAR,
+      bidderId = 1L,
+      bidPoints = 70,
+      elByPlayerId = four,
+      playerIdsSeatOrder = listOf(1L, 2L, 3L, 4L),
+      zeroPenaltyEnabled = false,
+      defenderTeamTotal = true,
+    )
+    assertEquals(9, scores[1L])
+    assertEquals(9, scores[3L])
+    assertEquals(4, scores[2L])
+    assertEquals(4, scores[4L])
+
+    val scores10x = BatakEngine.scoreTeamsHand(
+      profile = BatakEngine.PROFILE_10X,
+      bidderId = 1L,
+      bidPoints = 70,
+      elByPlayerId = four,
+      playerIdsSeatOrder = listOf(1L, 2L, 3L, 4L),
+      zeroPenaltyEnabled = false,
+      defenderTeamTotal = true,
+    )
+    assertEquals(72, scores10x[1L])
+    assertEquals(40, scores10x[2L])
+    assertEquals(40, scores10x[4L])
+
+    // Bayraksız (eski oturum) bireysel hesap devam eder: +3/+1.
+    val legacy = BatakEngine.scoreTeamsHand(
+      profile = BatakEngine.PROFILE_EL_KADAR,
+      bidderId = 1L,
+      bidPoints = 70,
+      elByPlayerId = four,
+      playerIdsSeatOrder = listOf(1L, 2L, 3L, 4L),
+      zeroPenaltyEnabled = false,
+    )
+    assertEquals(3, legacy[2L])
+    assertEquals(1, legacy[4L])
+  }
+
+  @Test
+  fun bidOptions_teamsIncludesForced70() {
+    assertEquals(70, BatakEngine.bidOptions(BatakEngine.MODE_TEAMS).first())
+    assertEquals(130, BatakEngine.bidOptions(BatakEngine.MODE_TEAMS).last())
+    assertEquals(40, BatakEngine.bidOptions(BatakEngine.MODE_AUCTION).first())
+    assertEquals(160, BatakEngine.bidOptions(BatakEngine.MODE_GOMMELI).last())
+  }
+
+  @Test
+  fun kozMacaContract_zeroIsNotAllowed() {
+    // Söz aralığı 1-13: 0 söz 1'e çekilir, 0 el −10 yazar.
+    val scores = BatakEngine.scoreKozMacaSozlu(
+      mapOf(1L to 0, 2L to 1, 3L to 13, 4L to 2),
+      mapOf(1L to 0, 2L to 0, 3L to 14, 4L to 1),
+    )
+    assertEquals(-10, scores[1L])
+    assertEquals(10, scores[2L])
+    assertEquals(130, scores[3L]) // 14 söz 13'e çekilir
+    assertEquals(11, scores[4L])
+  }
+
+  @Test
+  fun profile10x_othersPerTrickVariant() {
+    // Alt varyant: diğerleri el başına 1 yazar.
+    val scores = BatakEngine.scoreHand(
+      BatakEngine.MODE_AUCTION, BatakEngine.PROFILE_10X, 1L, 70, hands,
+      zeroPenaltyEnabled = false, othersPerTrick = 1,
+    )
+    assertEquals(71, scores[1L])
+    assertEquals(3, scores[2L])
+    assertEquals(2, scores[3L])
+    assertEquals(0, scores[4L])
+  }
+
+  @Test
+  fun zeroFixedPoints_customValueOverridesScale() {
+    val scores = BatakEngine.scoreHand(
+      BatakEngine.MODE_AUCTION, BatakEngine.PROFILE_10X, 1L, 70, hands,
+      zeroPenaltyEnabled = true, zeroMode = BatakEngine.ZERO_FIXED, zeroFixedPoints = 25,
+    )
+    assertEquals(-25, scores[4L])
+    // Ayarlanmamışsa eski değer: 10 katında −100.
+    val legacy = BatakEngine.scoreHand(
+      BatakEngine.MODE_AUCTION, BatakEngine.PROFILE_10X, 1L, 70, hands,
+      zeroPenaltyEnabled = true, zeroMode = BatakEngine.ZERO_FIXED,
+    )
+    assertEquals(-100, legacy[4L])
+  }
 }

@@ -6,6 +6,7 @@ import com.kutamerikano.app.core.data.CustomSeries
 import com.kutamerikano.app.core.data.CustomSeriesRepository
 import com.kutamerikano.app.core.data.Player
 import com.kutamerikano.app.core.data.PlayerRepository
+import com.kutamerikano.app.games.kut.KutEngine
 import com.kutamerikano.app.games.kut.KutMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -20,8 +21,9 @@ data class KutSetupUiState(
   val selectedIds: List<Long> = emptyList(),
   val seriesId: Int = 1,
   val mode: KutMode = KutMode.SELECTABLE,
-  val arabitiesEnabled: Boolean = false,
-  val islerPenaltyPoints: Int = 50,
+  val islerPenaltyPoints: Int = KutEngine.DEFAULT_ISLER_PENALTY_POINTS,
+  val speakerBonusEnabled: Boolean = false,
+  val speakerBonusPoints: Int = KutEngine.DEFAULT_SPEAKER_BONUS_POINTS,
   val seatOrder: List<Long> = emptyList(),
   val firstSpeakerPlayerId: Long? = null,
   val customSeries: List<CustomSeries> = emptyList(),
@@ -110,13 +112,16 @@ class KutSetupViewModel(
     rawState.update { it.copy(mode = mode) }
   }
 
-  fun setArabitiesEnabled(enabled: Boolean) {
-    // Arabitiş oyundan kaldırıldı; her zaman kapalıdır.
-    rawState.update { it.copy(arabitiesEnabled = false) }
+  fun setIslerPenaltyPoints(points: Int) {
+    rawState.update { it.copy(islerPenaltyPoints = points.coerceIn(0, 500)) }
   }
 
-  fun setIslerPenaltyPoints(points: Int) {
-    rawState.update { it.copy(islerPenaltyPoints = points) }
+  fun setSpeakerBonusEnabled(enabled: Boolean) {
+    rawState.update { it.copy(speakerBonusEnabled = enabled) }
+  }
+
+  fun setSpeakerBonusPoints(points: Int) {
+    rawState.update { it.copy(speakerBonusPoints = points.coerceIn(0, 500)) }
   }
 
   fun shuffleSeatOrder() {
@@ -161,7 +166,6 @@ class KutSetupViewModel(
         seriesId = 1,
         selectedCustomSeriesId = null,
         mode = KutMode.SELECTABLE,
-        arabitiesEnabled = false,
       )
     }
   }
@@ -171,8 +175,9 @@ class KutSetupViewModel(
       KutSetupUiState(
         seriesId = it.seriesId,
         mode = it.mode,
-        arabitiesEnabled = false,
         islerPenaltyPoints = it.islerPenaltyPoints,
+        speakerBonusEnabled = it.speakerBonusEnabled,
+        speakerBonusPoints = it.speakerBonusPoints,
       )
     }
   }

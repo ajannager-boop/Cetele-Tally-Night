@@ -10,21 +10,19 @@ import org.junit.Test
 class KutEngineTest {
 
   @Test
-  fun totalRounds_excludesArabitiesIncludesFinal() {
+  fun totalRounds_includesFinal() {
     val series = KutSeriesRegistry.byId(1)
     assertEquals(11, series.taskKeys.size)
-    assertEquals(12, KutEngine.totalRounds(series, arabitiesEnabled = false))
-    // Arabitiş kaldırıldı: arabitiesEnabled=true bile toplamı artırmaz.
-    assertEquals(12, KutEngine.totalRounds(series, arabitiesEnabled = true))
+    assertEquals(12, KutEngine.totalRounds(series))
   }
 
   @Test
-  fun sequentialOrder_excludesArabitiesFinalLast() {
+  fun sequentialOrder_finalLast() {
     val series = KutSeriesRegistry.byId(1)
-    val order = KutEngine.sequentialOrder(series, arabitiesEnabled = true)
-    assertFalse(KutEngine.ARABITIS_KEY in order)
+    val order = KutEngine.sequentialOrder(series)
+    assertFalse("arabitis" in order)
     assertEquals(KutEngine.FINAL_KEY, order.last())
-    assertEquals(KutEngine.totalRounds(series, true), order.size)
+    assertEquals(KutEngine.totalRounds(series), order.size)
     assertEquals(series.taskKeys + KutEngine.FINAL_KEY, order)
   }
 
@@ -100,12 +98,58 @@ class KutEngineTest {
   }
 
   @Test
-  fun arabitiesAvailability_alwaysFalse() {
-    assertFalse(KutEngine.isArabitiesAvailable(true, false, 1, 10, 0))
-    assertFalse(KutEngine.isArabitiesAvailable(true, false, 2, 10, 1))
-    assertFalse(KutEngine.isArabitiesAvailable(true, true, 3, 10, 2))
-    assertFalse(KutEngine.isArabitiesAvailable(true, false, 9, 10, 8))
-    assertFalse(KutEngine.isArabitiesAvailable(false, false, 2, 10, 1))
+  fun islerPenalty_defaultIs25() {
+    assertEquals(25, KutEngine.DEFAULT_ISLER_PENALTY_POINTS)
+  }
+
+  @Test
+  fun resolveIslerPenaltyPoints_keepsStoredAndLegacyFallback() {
+    // Yeni oyunlar değeri config'e yazar; eski oturum/yedeklerde anahtar yoktur ve
+    // eski davranış (50) korunur.
+    assertEquals(25, KutEngine.resolveIslerPenaltyPoints(25))
+    assertEquals(75, KutEngine.resolveIslerPenaltyPoints(75))
+    assertEquals(40, KutEngine.resolveIslerPenaltyPoints(40))
+    assertEquals(0, KutEngine.resolveIslerPenaltyPoints(0))
+    assertEquals(50, KutEngine.resolveIslerPenaltyPoints(null))
+    assertEquals(50, KutEngine.resolveIslerPenaltyPoints(-5))
+  }
+
+  @Test
+  fun speakerBonus_defaultOffAndAmount50() {
+    assertEquals(50, KutEngine.DEFAULT_SPEAKER_BONUS_POINTS)
+    // Eski oturumlarda anahtar yok: bonus kapalı (eski davranış).
+    assertFalse(KutEngine.resolveSpeakerBonusEnabled(null))
+    assertTrue(KutEngine.resolveSpeakerBonusEnabled(true))
+    assertFalse(KutEngine.resolveSpeakerBonusEnabled(false))
+    assertEquals(50, KutEngine.resolveSpeakerBonusPoints(null))
+    assertEquals(30, KutEngine.resolveSpeakerBonusPoints(30))
+  }
+
+  @Test
+  fun speakerBonusPoints_byOutcome() {
+    assertEquals(-50, KutEngine.speakerBonusPoints(true, 50, KutSpeakerOutcome.FINISHED))
+    assertEquals(50, KutEngine.speakerBonusPoints(true, 50, KutSpeakerOutcome.NOT_OPENED))
+    assertEquals(0, KutEngine.speakerBonusPoints(true, 50, KutSpeakerOutcome.OPENED))
+    assertEquals(-30, KutEngine.speakerBonusPoints(true, 30, KutSpeakerOutcome.FINISHED))
+    assertEquals(30, KutEngine.speakerBonusPoints(true, 30, KutSpeakerOutcome.NOT_OPENED))
+  }
+
+  @Test
+  fun speakerBonusPoints_zeroWhenDisabledOrUnknown() {
+    assertEquals(0, KutEngine.speakerBonusPoints(false, 50, KutSpeakerOutcome.FINISHED))
+    assertEquals(0, KutEngine.speakerBonusPoints(false, 50, KutSpeakerOutcome.NOT_OPENED))
+    assertEquals(0, KutEngine.speakerBonusPoints(true, 50, null))
+    assertEquals(0, KutEngine.speakerBonusPoints(true, 0, KutSpeakerOutcome.FINISHED))
+  }
+
+  @Test
+  fun usualPlayerCount_isThreeToFive() {
+    assertFalse(KutEngine.isUsualPlayerCount(2))
+    assertTrue(KutEngine.isUsualPlayerCount(3))
+    assertTrue(KutEngine.isUsualPlayerCount(4))
+    assertTrue(KutEngine.isUsualPlayerCount(5))
+    assertFalse(KutEngine.isUsualPlayerCount(6))
+    assertFalse(KutEngine.isUsualPlayerCount(8))
   }
 
   @Test

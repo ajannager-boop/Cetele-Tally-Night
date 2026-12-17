@@ -15,8 +15,24 @@ object GameDefinitions {
       GameType.KING ->
         mapOf(
           "threshold" to "10",
-          "kingMode" to KingEngine.MODE_FIXED,
+          // Yaygın oynanış seçimli (dejenere); sabit sıra seçenek olarak kalır.
+          // Anahtarı taşımayan eski oturumlar sabit sırayla açılır.
+          "kingMode" to KingEngine.MODE_CHOICE,
           "kingMadeRule" to "ignored",
+          // İlk 4 el yalnızca ceza: anlaşmaya göre; varsayılan açık,
+          // kurulumda kapatılabilir. Anahtarsız eski oturumlarda açıktır.
+          "kingFirstFourPenalty" to "on",
+          // Batan sınırı yaygın uygulamada −10 ve altı; anahtarsız eski
+          // oturumlarda eski sınır (0'ın altı) geçerlidir.
+          "kingBatanRule" to KingEngine.BATAN_MINUS_TEN,
+          // Manuel puan ayarları (yaygın değerler varsayılan)
+          "kingElPoints" to "-50",
+          "kingKupaPoints" to "-30",
+          "kingErkekPoints" to "-60",
+          "kingKizPoints" to "-100",
+          "kingRifkiPoints" to "-320",
+          "kingSonIkiPoints" to "-180",
+          "kingKozPoints" to "50",
         )
       GameType.OKEY_101 ->
         mapOf(
@@ -25,6 +41,17 @@ object GameDefinitions {
           "lossRule" to "last1",
           "penaltyPoints" to "101",
           "kafa" to "off",
+          // Yeni varsayılanlar yalnız yeni oyunlara uygulanır; bu anahtarları
+          // taşımayan eski oturumlar/yedekler eski davranışla açılır
+          // (çift açamadım 404×çarpan, elden bitişte eş ceza yazar,
+          // deste biterse açamayan tam puan yazar).
+          "pairsNotOpenRule" to "flat",
+          "eldenPartner" to "penalty",
+          "deckOutRule" to "full",
+          // Manuel puan ayarları (yaygın değerler varsayılan)
+          "finisherPoints" to "101",
+          "notOpenPoints" to "202",
+          "jokerLeftPoints" to "101",
         )
       GameType.OKEY_CLASSIC ->
         mapOf(
@@ -32,9 +59,14 @@ object GameDefinitions {
           "endValue" to "20",
           "startPoints" to "20",
           "dropProfile" to "2/4",
-          "dropBase" to "3",
+          "dropBase" to "2",
           "mode" to "single",
           "indicator" to "on",
+          // Eşli puanlama takım başına bir kez düşer. Anahtarı taşımayan eski
+          // oturumlar eski hesapla (eş de düşer, rakip iki kat) devam eder.
+          "teamScoring" to "team",
+          // Manuel puan ayarları (yaygın değerler varsayılan)
+          "indicatorPoints" to "1",
         )
       GameType.BATAK ->
         mapOf(
@@ -43,25 +75,60 @@ object GameDefinitions {
           "zeroPenalty" to "on",
           "zeroMode" to BatakEngine.ZERO_BID,
           "kozSoz" to "on",
-          "kozOver" to "off",
+          // Koz maçada 3+ fazla cezası birçok kaynakta ana kural: yeni
+          // oyunlarda açık (kapatılabilir). Anahtarı taşımayan/eski değeri
+          // "off" olan oturumlar eski davranışla devam eder.
+          "kozOver" to "on",
+          // Yaygın maç 11 dağıtımdır; hedef puan kurulumda seçilebilir.
+          "endMode" to "hands",
+          "endValue" to "11",
+          // Eşlide savunan takım puanı takım toplamı olarak iki eşe de
+          // yazılır. Anahtarı taşımayan eski oturumlar eski (bireysel)
+          // hesapla devam eder.
+          "teamDefenderScoring" to "team",
+          // Manuel puanlar ("othersPerTrick", "zeroFixedPoints") profile
+          // bağlı varsayılanı anahtar yokken alır; kurulumda ayarlanınca yazılır.
+        )
+      GameType.PISTI ->
+        mapOf(
+          "mode" to "single",
           "endMode" to "target",
           "endValue" to "101",
+          // Manuel puan ayarları (yaygın değerler varsayılan)
+          "pistiPoints" to "10",
+          "pistiValePoints" to "20",
+          "pistiAcePoints" to "1",
+          "pistiJackPoints" to "1",
+          "pistiSinek2Points" to "2",
+          "pistiKaro10Points" to "3",
+          "pistiMostCardsPoints" to "3",
         )
-      GameType.PISTI -> mapOf("mode" to "single", "endMode" to "target", "endValue" to "101")
       GameType.TAVLA ->
-        mapOf("endMode" to "target", "endValue" to "5", "cube" to "on", "katmerli" to "on", "crawford" to "on")
+        mapOf(
+          "endMode" to "target",
+          "endValue" to "5",
+          // Yeni oyun varsayılanı geleneksel Türk tavlası: küp, katmerli
+          // mars ve Crawford kapalı (oyun 1, mars 2). Modern hazır ayar
+          // kurulumda seçilir. Anahtarları taşımayan eski oturumlar eski
+          // varsayılanla (üçü de açık) açılır.
+          "tavlaPreset" to "traditional",
+          "cube" to "off",
+          "katmerli" to "off",
+          "crawford" to "off",
+          // Manuel puan ayarları (yaygın değerler varsayılan)
+          "tavlaNormalPoints" to "1",
+          "tavlaMarsPoints" to "2",
+          "tavlaKatmerliPoints" to "3",
+        )
       else -> emptyMap()
     }
 
   fun minPlayers(type: GameType, config: Map<String, String>): Int =
     when (type) {
       GameType.KING -> 4
-      GameType.BATAK ->
-        when (config["mode"]) {
-          BatakEngine.MODE_TEAMS -> 4
-          BatakEngine.MODE_KOZ_MACA, BatakEngine.MODE_GOMMELI -> 3
-          else -> 3
-        }
+      // İhaleli/eşli/koz maça 4 kişi; 3 kişilik biçim gömmelidir (16 el).
+      // Eski 3 kişilik oturumlar açılırken bu kontrol kullanılmaz.
+      GameType.BATAK -> if (config["mode"] == BatakEngine.MODE_GOMMELI) 3 else 4
       GameType.PISTI -> if (config["mode"] == "teams") 4 else 2
       GameType.TAVLA -> 2
       GameType.CUSTOM -> config["minP"]?.toIntOrNull() ?: 2
@@ -71,12 +138,7 @@ object GameDefinitions {
   fun maxPlayers(type: GameType, config: Map<String, String>): Int =
     when (type) {
       GameType.KING -> 4
-      GameType.BATAK ->
-        when (config["mode"]) {
-          BatakEngine.MODE_TEAMS -> 4
-          BatakEngine.MODE_KOZ_MACA, BatakEngine.MODE_GOMMELI -> 3
-          else -> 4
-        }
+      GameType.BATAK -> if (config["mode"] == BatakEngine.MODE_GOMMELI) 3 else 4
       GameType.PISTI -> if (config["mode"] == "teams") 4 else 2
       GameType.TAVLA -> 2
       GameType.CUSTOM -> config["maxP"]?.toIntOrNull() ?: 8
@@ -89,11 +151,7 @@ object GameDefinitions {
     return when (type) {
       GameType.KING -> count == 4
       GameType.BATAK ->
-        when (config["mode"]) {
-          BatakEngine.MODE_TEAMS -> count == 4
-          BatakEngine.MODE_KOZ_MACA, BatakEngine.MODE_GOMMELI -> count == 3
-          else -> count in 3..4
-        }
+        if (config["mode"] == BatakEngine.MODE_GOMMELI) count == 3 else count == 4
       GameType.PISTI -> if (config["mode"] == "teams") count == 4 else count == 2
       GameType.TAVLA -> count == 2
       GameType.OKEY_101, GameType.OKEY_CLASSIC ->

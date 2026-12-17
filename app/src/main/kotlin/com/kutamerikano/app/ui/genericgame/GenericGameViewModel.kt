@@ -332,6 +332,17 @@ class GenericGameViewModel(
       return !GameDefinitions.isTiedAtTarget(type, config, playerIds, displayTotals)
     }
     if (type == GameType.OKEY_CLASSIC && config["endMode"] == "race") {
+      // Yeni eşli hesapta kayıp takım başına bir kez yazılır; bitiş de takım
+      // toplamına bakılır (başlangıç puanı + takımın toplam düşüşü).
+      if (GameDefinitions.isTeams(type, config) && config["teamScoring"] == "team" &&
+        snapshot.playersSeatOrder.size == 4) {
+        val teamTotals =
+          GameDefinitions.teamTotals(
+            snapshot.playersSeatOrder.map { it.id },
+            snapshot.totalsByPlayerId,
+          )
+        return teamTotals.values.any { it + offset <= 0 }
+      }
       return displayTotals.values.any { it <= 0 }
     }
     return false

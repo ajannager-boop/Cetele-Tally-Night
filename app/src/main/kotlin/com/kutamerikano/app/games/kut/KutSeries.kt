@@ -4,7 +4,7 @@ data class KutSeries(val id: Int, val taskKeys: List<String>)
 
 /**
  * Hazır oyun serileri (klasik masa listeleri ve uygulama standartlarından derlendi).
- * Elden Oyun Bitişi her seride otomatik son oyundur; Arabitiş açıksa +1 oyun eklenir.
+ * Elden Oyun Bitişi her seride otomatik son oyundur (+1 oyun).
  *
  * 1: Masa Standardı (12 oyun) — varsayılan, masalarda en yaygın liste
  * 2: Hızlı 5 (6 oyun) — kısa akşam / yeni başlayan

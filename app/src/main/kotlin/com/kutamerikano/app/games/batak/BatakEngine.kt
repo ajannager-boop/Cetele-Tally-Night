@@ -11,7 +11,7 @@ object BatakEngine {
 
   const val MODE_AUCTION = "ihale" // İhaleli tekli (4 kişi)
   const val MODE_TEAMS = "esli" // Eşli (4 kişi, 2v2)
-  const val MODE_KOZ_MACA = "koz_maca" // Koz Maça (3 kişi)
+  const val MODE_KOZ_MACA = "koz_maca" // Koz Maça (4 kişi; eski oturumlar 3 kişi olabilir)
   const val MODE_GOMMELI = "gommeli" // Gömmeli (3 kişi, 16 el)
 
   // Yandan batma modları
@@ -24,20 +24,31 @@ object BatakEngine {
   fun handTotalIsValid(mode: String, elByPlayerId: Map<Long, Int>): Boolean =
     elByPlayerId.values.sum() == expectedHandTotal(mode)
 
-  /** İhale aralığı (puan): ihale 40-130, gömmeli 50-160, eşli 80-130. */
+  /**
+   * İhale aralığı (puan): ihale 40-130 (40 zorunlu ihale), gömmeli 50-160,
+   * eşli 70-130 (70 zorunlu ihale; normal açılış 80).
+   */
   fun bidOptions(mode: String): List<Int> =
     when (mode) {
       MODE_GOMMELI -> (50..160 step 10).toList()
-      MODE_TEAMS -> (80..130 step 10).toList()
+      MODE_TEAMS -> (70..130 step 10).toList()
       else -> (40..130 step 10).toList()
     }
 
-  private fun zeroPenaltyPoints(zeroMode: String, scale: Int, bidEl: Int, el: Int, mode: String): Int {
+  private fun zeroPenaltyPoints(
+    zeroMode: String,
+    scale: Int,
+    bidEl: Int,
+    el: Int,
+    mode: String,
+    zeroFixedPoints: Int?,
+  ): Int {
     if (zeroMode == ZERO_OFF) return 0
     // Gömmeli'de "2 el alamayan" yandan batar; diğer modlarda hiç el alamayan.
     val needed = if (mode == MODE_GOMMELI) 2 else 1
     if (el >= needed) return 0
-    return if (zeroMode == ZERO_BID) -bidEl * scale else -10 * scale
+    // Sabit ceza mutlak puandır; ayarlanmamışsa eski değer (10 × ölçek) geçerlidir.
+    return if (zeroMode == ZERO_BID) -bidEl * scale else -(zeroFixedPoints ?: 10 * scale)
   }
 
   /**
@@ -45,6 +56,10 @@ object BatakEngine {
    * @param bidPoints ihale değeri (10'ar puanlık dilimler); ihale el karşılığı = bid/10.
    * @param zeroMode yandan batma modu ([ZERO_OFF]/[ZERO_FIXED]/[ZERO_BID]);
    *   eski çağıranlar için [zeroPenaltyEnabled]=false her durumda kapalıdır.
+   * @param othersPerTrick ihaleyi almayanların el başına puanı; null ise profil
+   *   ölçeği (el kadar 1, 10 katı 10). 10 katında 1 yapılması yaygın alt varyanttır.
+   * @param zeroFixedPoints sabit yandan batma cezasının mutlak değeri; null ise
+   *   eski değer (10 × ölçek: el kadarda 10, 10 katında 100).
    */
   fun scoreHand(
     mode: String,
@@ -54,6 +69,8 @@ object BatakEngine {
     elByPlayerId: Map<Long, Int>,
     zeroPenaltyEnabled: Boolean,
     zeroMode: String = ZERO_FIXED,
+    othersPerTrick: Int? = null,
+    zeroFixedPoints: Int? = null,
   ): Map<Long, Int> {
     val scale = if (profile == PROFILE_10X) 10 else 1
     val effectiveZeroMode = if (!zeroPenaltyEnabled) ZERO_OFF else zeroMode
@@ -70,10 +87,12 @@ object BatakEngine {
           playerId == bidderId && made ->
             if (profile == PROFILE_10X) bidEl * 10 + (bidderEl - bidEl) else bidderEl
           playerId == bidderId -> -bidEl * scale
-          else -> el * scale
+          else -> el * (othersPerTrick ?: scale)
         }
       val zeroPenalty =
-        if (playerId != bidderId) zeroPenaltyPoints(effectiveZeroMode, scale, bidEl, el, mode) else 0
+        if (playerId != bidderId) {
+          zeroPenaltyPoints(effectiveZeroMode, scale, bidEl, el, mode, zeroFixedPoints)
+        } else 0
       base + zeroPenalty
     }
   }
@@ -81,7 +100,9 @@ object BatakEngine {
   /**
    * Eşli Batak: ihaleyi bir takım alır; takımın elleri toplanır ve söz takım eline göre
    * tutturulur. Takım tutturursa iki oyuncu da takım skorunu yazar; tutturmazsa −ihale.
-   * Rakip takım oyuncuları kendi elleri kadar yazar.
+   * Savunan takımda da yaygın kural takım toplamının iki eşe de yazılmasıdır
+   * ([defenderTeamTotal]=true: 3+1 el → +4/+4). Bayrak kapalıysa eski hesap
+   * (herkes kendi eli kadar) geçerlidir; eski oturumlar böyle devam eder.
    */
   fun scoreTeamsHand(
     profile: String,
@@ -91,6 +112,9 @@ object BatakEngine {
     playerIdsSeatOrder: List<Long>,
     zeroPenaltyEnabled: Boolean,
     zeroMode: String = ZERO_FIXED,
+    defenderTeamTotal: Boolean = false,
+    othersPerTrick: Int? = null,
+    zeroFixedPoints: Int? = null,
   ): Map<Long, Int> {
     val scale = if (profile == PROFILE_10X) 10 else 1
     val effectiveZeroMode = if (!zeroPenaltyEnabled) ZERO_OFF else zeroMode
@@ -109,19 +133,27 @@ object BatakEngine {
     // Yandan batma takım bazlıdır: rakip takımın toplamı 0 else ceza yok (bireysel 0 el cezalanmaz).
     val opponentTeamEl =
       playerIdsSeatOrder.filter { it !in bidderTeamIds }.sumOf { elByPlayerId[it] ?: 0 }
+    val defenderScore =
+      if (defenderTeamTotal) opponentTeamEl * (othersPerTrick ?: scale) else null
     return elByPlayerId.mapValues { (playerId, el) ->
-      val base = if (playerId in bidderTeamIds) teamScore else el * scale
+      val base =
+        when {
+          playerId in bidderTeamIds -> teamScore
+          defenderScore != null -> defenderScore
+          else -> el * (othersPerTrick ?: scale)
+        }
       val zeroPenalty =
         if (playerId !in bidderTeamIds && opponentTeamEl == 0) {
-          zeroPenaltyPoints(effectiveZeroMode, scale, bidEl, 0, MODE_TEAMS)
+          zeroPenaltyPoints(effectiveZeroMode, scale, bidEl, 0, MODE_TEAMS, zeroFixedPoints)
         } else 0
       base + zeroPenalty
     }
   }
 
   /**
-   * Sözlü Koz Maça: herkes söz söyler. Tutarsa 10×söz + fazla el, tutamazsa −10×söz.
-   * [overPenalty] açıksa sözünden 3+ fazla alan da −10×söz yazar (sözü 0 ise ceza yok).
+   * Sözlü Koz Maça: herkes 1-13 arasında söz söyler (0 söz olamaz).
+   * Tutarsa 10×söz + fazla el, tutamazsa −10×söz.
+   * [overPenalty] açıksa sözünden 3+ fazla alan da −10×söz yazar.
    */
   fun scoreKozMacaSozlu(
     elByPlayerId: Map<Long, Int>,
@@ -129,9 +161,9 @@ object BatakEngine {
     overPenalty: Boolean = false,
   ): Map<Long, Int> =
     elByPlayerId.mapValues { (playerId, el) ->
-      val contract = (contractByPlayerId[playerId] ?: 0).coerceIn(0, 13)
+      val contract = (contractByPlayerId[playerId] ?: 1).coerceIn(1, 13)
       when {
-        overPenalty && contract > 0 && el >= contract + 3 -> -contract * 10
+        overPenalty && el >= contract + 3 -> -contract * 10
         el >= contract -> contract * 10 + (el - contract)
         else -> -contract * 10
       }

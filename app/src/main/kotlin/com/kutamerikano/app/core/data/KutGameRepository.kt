@@ -1,6 +1,7 @@
 package com.kutamerikano.app.core.data
 
 import androidx.room.withTransaction
+import com.kutamerikano.app.games.kut.KutEngine
 import com.kutamerikano.app.games.kut.KutMode
 import kotlinx.coroutines.flow.Flow
 
@@ -17,7 +18,6 @@ data class KutSessionSnapshot(
   val sessionId: Long,
   val seriesId: Int,
   val mode: KutMode,
-  val arabitiesEnabled: Boolean,
   val firstSpeakerPlayerId: Long,
   val playersSeatOrder: List<Player>,
   val sessionPlayerIdByPlayerId: Map<Long, Long>,
@@ -25,7 +25,9 @@ data class KutSessionSnapshot(
   val taskKeys: List<String> = emptyList(),
   val customSeriesId: Long? = null,
   val customSeriesName: String? = null,
-  val islerPenaltyPoints: Int = 50,
+  val islerPenaltyPoints: Int = KutEngine.DEFAULT_ISLER_PENALTY_POINTS,
+  val speakerBonusEnabled: Boolean = false,
+  val speakerBonusPoints: Int = KutEngine.DEFAULT_SPEAKER_BONUS_POINTS,
 )
 
 class KutGameRepository(private val db: AppDatabase) {
@@ -42,24 +44,26 @@ class KutGameRepository(private val db: AppDatabase) {
     playersSeatOrder: List<Player>,
     seriesId: Int,
     mode: KutMode,
-    arabitiesEnabled: Boolean,
     firstSpeakerPlayerId: Long,
     taskKeys: List<String>,
     customSeriesId: Long? = null,
     customSeriesName: String? = null,
-    islerPenaltyPoints: Int = 50,
+    islerPenaltyPoints: Int = KutEngine.DEFAULT_ISLER_PENALTY_POINTS,
+    speakerBonusEnabled: Boolean = false,
+    speakerBonusPoints: Int = KutEngine.DEFAULT_SPEAKER_BONUS_POINTS,
   ): Pair<Long, Map<Long, Long>> {
     val config =
       encodeMeta(
         mapOf(
           "series" to seriesId.toString(),
           "mode" to mode.name,
-          "arabities" to arabitiesEnabled.toString(),
           "firstSpeaker" to firstSpeakerPlayerId.toString(),
           "tasks" to taskKeys.joinToString(","),
           "customSeries" to (customSeriesId?.toString() ?: ""),
           "customName" to (customSeriesName ?: "").replace(";", " ").replace("=", " "),
           "islerPenalty" to islerPenaltyPoints.toString(),
+          "speakerBonus" to speakerBonusEnabled.toString(),
+          "speakerBonusPoints" to speakerBonusPoints.toString(),
         )
       )
     return db.withTransaction {
@@ -97,13 +101,35 @@ class KutGameRepository(private val db: AppDatabase) {
     )
   }
 
+  /**
+   * El skorlarını kaydeder. Konuşan bonusu açıksa [speakerBonus] (oyuncu id -> işaretli
+   * puan) ayrı bir kalem olarak yazılır; skorlar düzenlenip yeniden kaydedilirse eski
+   * bonus kalemi silinip yenisiyle değiştirilir (çift yazılmaz). Bonus 0 ise kalem yok.
+   */
   suspend fun saveScores(
     roundId: Long,
     sessionPlayerIdByPlayerId: Map<Long, Long>,
     scoresByPlayerId: Map<Long, Int>,
+    speakerBonus: Pair<Long, Int>? = null,
   ) {
     val now = System.currentTimeMillis()
     db.withTransaction {
+      penaltyDao.getByRound(roundId)
+        .filter { it.typeKey == KutEngine.SPEAKER_BONUS_TYPE_KEY }
+        .forEach { penaltyDao.deleteById(it.id) }
+      if (speakerBonus != null && speakerBonus.second != 0) {
+        sessionPlayerIdByPlayerId[speakerBonus.first]?.let { sessionPlayerId ->
+          penaltyDao.insert(
+            PenaltyEntryEntity(
+              roundId = roundId,
+              sessionPlayerId = sessionPlayerId,
+              typeKey = KutEngine.SPEAKER_BONUS_TYPE_KEY,
+              label = KutEngine.SPEAKER_BONUS_TYPE_KEY,
+              points = speakerBonus.second,
+            )
+          )
+        }
+      }
       scoresByPlayerId.forEach { (playerId, points) ->
         val sessionPlayerId = sessionPlayerIdByPlayerId[playerId] ?: return@forEach
         scoreDao.deleteByRoundAndPlayer(roundId, sessionPlayerId)
@@ -186,7 +212,6 @@ class KutGameRepository(private val db: AppDatabase) {
     val seriesId = config["series"]?.toIntOrNull() ?: 1
     val mode = runCatching { KutMode.valueOf(config["mode"] ?: KutMode.SELECTABLE.name) }
       .getOrDefault(KutMode.SELECTABLE)
-    val arabitiesEnabled = config["arabities"]?.toBooleanStrictOrNull() ?: false
     val firstSpeaker = config["firstSpeaker"]?.toLongOrNull() ?: 0L
     val taskKeys =
       CustomSeriesRepository.decodeTaskKeys(config["tasks"] ?: "")
@@ -228,7 +253,6 @@ class KutGameRepository(private val db: AppDatabase) {
       sessionId = sessionId,
       seriesId = seriesId,
       mode = mode,
-      arabitiesEnabled = arabitiesEnabled,
       firstSpeakerPlayerId = firstSpeaker,
       playersSeatOrder = playersSeatOrder,
       sessionPlayerIdByPlayerId = sessionPlayerIdByPlayerId,
@@ -236,7 +260,13 @@ class KutGameRepository(private val db: AppDatabase) {
       taskKeys = taskKeys,
       customSeriesId = customSeriesId,
       customSeriesName = customSeriesName,
-      islerPenaltyPoints = config["islerPenalty"]?.toIntOrNull() ?: 50,
+      // Eski oturum/yedeklerde anahtar yoksa eski davranış korunur (işler 50, bonus kapalı).
+      islerPenaltyPoints =
+        KutEngine.resolveIslerPenaltyPoints(config["islerPenalty"]?.toIntOrNull()),
+      speakerBonusEnabled =
+        KutEngine.resolveSpeakerBonusEnabled(config["speakerBonus"]?.toBooleanStrictOrNull()),
+      speakerBonusPoints =
+        KutEngine.resolveSpeakerBonusPoints(config["speakerBonusPoints"]?.toIntOrNull()),
     )
   }
 

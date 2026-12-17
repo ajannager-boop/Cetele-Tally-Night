@@ -21,6 +21,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.kutamerikano.app.R
 import com.kutamerikano.app.core.data.Player
+import com.kutamerikano.app.games.kut.KutEngine
 
 @Composable
 fun KutAvatar(player: Player, modifier: Modifier = Modifier, sizeDp: Int = 48) {
@@ -57,3 +58,12 @@ fun KutTopBar(
     actions = actions,
   )
 }
+
+/** Ceza/bonus kaleminin yerelleştirilmiş etiketi; bilinmeyen türde kayıtlı etiket kullanılır. */
+@Composable
+fun kutPenaltyLabel(typeKey: String, storedLabel: String): String =
+  when (typeKey) {
+    KutEngine.ISLER_PENALTY_TYPE_KEY -> stringResource(R.string.kut_penalty_isler)
+    KutEngine.SPEAKER_BONUS_TYPE_KEY -> stringResource(R.string.kut_speaker_bonus_title)
+    else -> storedLabel
+  }

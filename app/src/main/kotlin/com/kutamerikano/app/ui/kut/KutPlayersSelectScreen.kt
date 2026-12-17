@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kutamerikano.app.R
 import com.kutamerikano.app.core.data.Player
+import com.kutamerikano.app.games.kut.KutEngine
 import kotlinx.coroutines.launch
 
 @Composable
@@ -62,6 +63,13 @@ fun KutPlayersSelectScreen(
     topBar = { KutTopBar(title = stringResource(R.string.kut_select_players_title), onBack = onBack) },
     bottomBar = {
       Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (state.selectedIds.size >= 2 && !KutEngine.isUsualPlayerCount(state.selectedIds.size)) {
+          Text(
+            stringResource(R.string.kut_player_count_warning, state.selectedIds.size),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+          )
+        }
         Text(
           stringResource(R.string.kut_min_players, state.selectedIds.size),
           style = MaterialTheme.typography.bodyMedium,

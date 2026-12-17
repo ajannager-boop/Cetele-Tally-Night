@@ -7,6 +7,7 @@ import com.kutamerikano.app.core.data.KutSessionSnapshot
 import com.kutamerikano.app.core.data.Player
 import com.kutamerikano.app.games.kut.KutEngine
 import com.kutamerikano.app.games.kut.KutMode
+import com.kutamerikano.app.games.kut.KutSpeakerOutcome
 import com.kutamerikano.app.games.kut.KutSeries
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,7 +32,6 @@ data class KutGameUiState(
   val sessionId: Long = 0,
   val seriesId: Int = 1,
   val mode: KutMode = KutMode.SELECTABLE,
-  val arabitiesEnabled: Boolean = false,
   val players: List<Player> = emptyList(),
   val sessionPlayerIdByPlayerId: Map<Long, Long> = emptyMap(),
   val firstSpeakerPlayerId: Long = 0,
@@ -46,22 +46,31 @@ data class KutGameUiState(
   val taskKeys: List<String> = emptyList(),
   val customSeriesId: Long? = null,
   val customSeriesName: String? = null,
-  val islerPenaltyPoints: Int = 50,
+  val islerPenaltyPoints: Int = KutEngine.DEFAULT_ISLER_PENALTY_POINTS,
+  val speakerBonusEnabled: Boolean = false,
+  val speakerBonusPoints: Int = KutEngine.DEFAULT_SPEAKER_BONUS_POINTS,
 ) {
   val seatPlayerIds: List<Long> get() = players.map { it.id }
 
   val speakerPlayerId: Long
     get() = KutEngine.speakerPlayerId(seatPlayerIds, firstSpeakerPlayerId, roundIndex)
 
-  val arabitiesUsed: Boolean
-    get() = KutEngine.ARABITIS_KEY in completedTaskKeys || currentTaskKey == KutEngine.ARABITIS_KEY
-
   val isFinalRound: Boolean
     get() = currentTaskKey == KutEngine.FINAL_KEY
 
   fun penaltiesFor(playerId: Long): List<KutPenaltyUi> = penalties.filter { it.playerId == playerId }
 
-  fun penaltyPointsFor(playerId: Long): Int = penaltiesFor(playerId).sumOf { it.points }
+  /** İşler atma vb. cezalar; konuşan bonusu ayrı kalemdir, buraya dahil değildir. */
+  fun penaltyPointsFor(playerId: Long): Int =
+    penaltiesFor(playerId)
+      .filter { it.typeKey != KutEngine.SPEAKER_BONUS_TYPE_KEY }
+      .sumOf { it.points }
+
+  /** Bu el yazılmış konuşan bonusu (işaretli); yoksa 0. */
+  fun speakerBonusPointsFor(playerId: Long): Int =
+    penaltiesFor(playerId)
+      .filter { it.typeKey == KutEngine.SPEAKER_BONUS_TYPE_KEY }
+      .sumOf { it.points }
 
   fun totalFor(playerId: Long): Int = totals[playerId] ?: 0
 
@@ -88,8 +97,9 @@ class KutGameViewModel(private val repository: KutGameRepository) : ViewModel() 
     playersSeatOrder: List<Player>,
     seriesId: Int,
     mode: KutMode,
-    arabitiesEnabled: Boolean = false,
-    islerPenaltyPoints: Int = 50,
+    islerPenaltyPoints: Int = KutEngine.DEFAULT_ISLER_PENALTY_POINTS,
+    speakerBonusEnabled: Boolean = false,
+    speakerBonusPoints: Int = KutEngine.DEFAULT_SPEAKER_BONUS_POINTS,
     firstSpeakerPlayerId: Long,
     taskKeys: List<String>,
     customSeriesId: Long? = null,
@@ -105,15 +115,16 @@ class KutGameViewModel(private val repository: KutGameRepository) : ViewModel() 
           playersSeatOrder = playersSeatOrder,
           seriesId = seriesId,
           mode = mode,
-          arabitiesEnabled = false,
           firstSpeakerPlayerId = firstSpeakerPlayerId,
           taskKeys = taskKeys,
           customSeriesId = customSeriesId,
           customSeriesName = customSeriesName,
           islerPenaltyPoints = islerPenaltyPoints,
+          speakerBonusEnabled = speakerBonusEnabled,
+          speakerBonusPoints = speakerBonusPoints,
         )
       val series = KutSeries(id = seriesId, taskKeys = taskKeys)
-      val total = KutEngine.totalRounds(series, arabitiesEnabled)
+      val total = KutEngine.totalRounds(series)
       val seatIds = playersSeatOrder.map { it.id }
       val base =
         KutGameUiState(
@@ -122,8 +133,9 @@ class KutGameViewModel(private val repository: KutGameRepository) : ViewModel() 
           sessionId = sessionId,
           seriesId = seriesId,
           mode = mode,
-          arabitiesEnabled = false,
           islerPenaltyPoints = islerPenaltyPoints,
+          speakerBonusEnabled = speakerBonusEnabled,
+          speakerBonusPoints = speakerBonusPoints,
           players = playersSeatOrder,
           sessionPlayerIdByPlayerId = mapping,
           firstSpeakerPlayerId = firstSpeakerPlayerId,
@@ -136,7 +148,7 @@ class KutGameViewModel(private val repository: KutGameRepository) : ViewModel() 
         )
       _uiState.value = base
       if (mode == KutMode.SEQUENTIAL) {
-        val task = KutEngine.sequentialOrder(series, arabitiesEnabled).first()
+        val task = KutEngine.sequentialOrder(series).first()
         val speaker = KutEngine.speakerPlayerId(seatIds, firstSpeakerPlayerId, 1)
         val roundId =
           repository.createRound(sessionId, 1, task, speaker, mode)
@@ -184,11 +196,26 @@ class KutGameViewModel(private val repository: KutGameRepository) : ViewModel() 
     viewModelScope.launch { repository.deletePenalty(penaltyId) }
   }
 
-  fun saveScores(scoresByPlayerId: Map<Long, Int>, onSaved: () -> Unit) {
+  fun saveScores(
+    scoresByPlayerId: Map<Long, Int>,
+    speakerOutcome: KutSpeakerOutcome? = null,
+    onSaved: () -> Unit,
+  ) {
     val state = _uiState.value
     val roundId = state.roundId ?: return
+    val bonus =
+      KutEngine.speakerBonusPoints(
+        enabled = state.speakerBonusEnabled,
+        bonusPoints = state.speakerBonusPoints,
+        outcome = speakerOutcome,
+      )
     viewModelScope.launch {
-      repository.saveScores(roundId, state.sessionPlayerIdByPlayerId, scoresByPlayerId)
+      repository.saveScores(
+        roundId,
+        state.sessionPlayerIdByPlayerId,
+        scoresByPlayerId,
+        speakerBonus = if (bonus != 0) state.speakerPlayerId to bonus else null,
+      )
       val totals = repository.totalsByPlayerId(state.sessionId, state.sessionPlayerIdByPlayerId)
       _uiState.update {
         it.copy(
@@ -219,7 +246,7 @@ class KutGameViewModel(private val repository: KutGameRepository) : ViewModel() 
     if (state.mode == KutMode.SEQUENTIAL) {
       viewModelScope.launch {
         val series = KutSeries(id = state.seriesId, taskKeys = state.taskKeys)
-        val order = KutEngine.sequentialOrder(series, state.arabitiesEnabled)
+        val order = KutEngine.sequentialOrder(series)
         val task = order.getOrNull(nextIndex - 1) ?: KutEngine.FINAL_KEY
         val speaker = KutEngine.speakerPlayerId(state.seatPlayerIds, state.firstSpeakerPlayerId, nextIndex)
         val roundId =
@@ -289,7 +316,6 @@ class KutGameViewModel(private val repository: KutGameRepository) : ViewModel() 
       sessionId = state.sessionId,
       seriesId = state.seriesId,
       mode = state.mode,
-      arabitiesEnabled = false,
       firstSpeakerPlayerId = state.firstSpeakerPlayerId,
       playersSeatOrder = state.players,
       sessionPlayerIdByPlayerId = state.sessionPlayerIdByPlayerId,
@@ -298,12 +324,14 @@ class KutGameViewModel(private val repository: KutGameRepository) : ViewModel() 
       customSeriesId = state.customSeriesId,
       customSeriesName = state.customSeriesName,
       islerPenaltyPoints = state.islerPenaltyPoints,
+      speakerBonusEnabled = state.speakerBonusEnabled,
+      speakerBonusPoints = state.speakerBonusPoints,
     )
   }
 
   private suspend fun restoreFromSnapshot(snapshot: KutSessionSnapshot) {
     val series = KutSeries(id = snapshot.seriesId, taskKeys = snapshot.taskKeys)
-    val total = KutEngine.totalRounds(series, snapshot.arabitiesEnabled)
+    val total = KutEngine.totalRounds(series)
     val totals =
       repository.totalsByPlayerId(snapshot.sessionId, snapshot.sessionPlayerIdByPlayerId)
     val playerCount = snapshot.playersSeatOrder.size
@@ -339,8 +367,9 @@ class KutGameViewModel(private val repository: KutGameRepository) : ViewModel() 
         sessionId = snapshot.sessionId,
         seriesId = snapshot.seriesId,
         mode = snapshot.mode,
-        arabitiesEnabled = false,
         islerPenaltyPoints = snapshot.islerPenaltyPoints,
+        speakerBonusEnabled = snapshot.speakerBonusEnabled,
+        speakerBonusPoints = snapshot.speakerBonusPoints,
         players = snapshot.playersSeatOrder,
         sessionPlayerIdByPlayerId = snapshot.sessionPlayerIdByPlayerId,
         firstSpeakerPlayerId = snapshot.firstSpeakerPlayerId,
@@ -360,7 +389,7 @@ class KutGameViewModel(private val repository: KutGameRepository) : ViewModel() 
     if (currentRoundId != null) {
       observePenalties(currentRoundId)
     } else if (snapshot.mode == KutMode.SEQUENTIAL) {
-      val order = KutEngine.sequentialOrder(series, snapshot.arabitiesEnabled)
+      val order = KutEngine.sequentialOrder(series)
       val task = order.getOrNull(currentIndex - 1) ?: KutEngine.FINAL_KEY
       val speaker =
         KutEngine.speakerPlayerId(snapshot.playersSeatOrder.map { it.id }, snapshot.firstSpeakerPlayerId, currentIndex)

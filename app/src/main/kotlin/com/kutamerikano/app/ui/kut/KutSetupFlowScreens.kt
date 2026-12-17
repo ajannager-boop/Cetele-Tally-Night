@@ -57,7 +57,7 @@ import com.kutamerikano.app.games.kut.KutSeriesRegistry
 import com.kutamerikano.app.games.kut.KutTask
 import com.kutamerikano.app.ui.design.BrandCard
 
-// region Setup options (series / mode / arabities)
+// region Setup options (series / mode / penalties)
 
 @Composable
 fun KutSetupOptionsScreen(
@@ -97,7 +97,7 @@ fun KutSetupOptionsScreen(
         )
       }
       items(KutSeriesRegistry.series, key = { it.id }) { series ->
-        val total = KutEngine.totalRounds(series, state.arabitiesEnabled)
+        val total = KutEngine.totalRounds(series)
         val selected = series.id == state.seriesId && state.selectedCustomSeriesId == null
         val seriesLabel = stringResource(R.string.kut_series_format, series.id)
         BrandCard(
@@ -250,15 +250,59 @@ fun KutSetupOptionsScreen(
           title = stringResource(R.string.kut_isler_penalty_title),
           options = listOf("25", "50", "75").map { it to it },
           selectedKey = state.islerPenaltyPoints.toString(),
-          onSelect = { viewModel.setIslerPenaltyPoints(it.toIntOrNull() ?: 50) },
+          onSelect = {
+            viewModel.setIslerPenaltyPoints(
+              it.toIntOrNull() ?: KutEngine.DEFAULT_ISLER_PENALTY_POINTS
+            )
+          },
         )
+      }
+      item {
+        KutPointStepperRow(
+          label = stringResource(R.string.kut_custom_points),
+          value = state.islerPenaltyPoints,
+          onChange = { viewModel.setIslerPenaltyPoints(it) },
+        )
+      }
+      item {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              stringResource(R.string.kut_speaker_bonus_title),
+              style = MaterialTheme.typography.titleSmall,
+              fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+              stringResource(R.string.kut_speaker_bonus_sub),
+              style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+          Switch(
+            checked = state.speakerBonusEnabled,
+            onCheckedChange = { viewModel.setSpeakerBonusEnabled(it) },
+          )
+        }
+      }
+      if (state.speakerBonusEnabled) {
+        item {
+          KutPointStepperRow(
+            label = stringResource(R.string.kut_speaker_bonus_points),
+            value = state.speakerBonusPoints,
+            onChange = { viewModel.setSpeakerBonusPoints(it) },
+          )
+        }
       }
     }
   }
 
   detailsLabel?.let { label ->
     val total =
-      KutEngine.totalRounds(KutSeries(id = 0, taskKeys = detailsTaskKeys), state.arabitiesEnabled)
+      KutEngine.totalRounds(KutSeries(id = 0, taskKeys = detailsTaskKeys))
     val totalLabel = pluralStringResource(R.plurals.kut_games_count, total, total)
     val taskKeys =
       buildList {
@@ -523,7 +567,7 @@ fun KutReadyScreen(
   val series =
     custom?.let { KutSeries(id = state.seriesId, taskKeys = it.taskKeys) }
       ?: KutSeriesRegistry.byId(state.seriesId)
-  val total = KutEngine.totalRounds(series, state.arabitiesEnabled)
+  val total = KutEngine.totalRounds(series)
   val seriesLabel =
     custom?.name ?: stringResource(R.string.kut_series_format, state.seriesId)
   val modeLabel =
@@ -547,8 +591,9 @@ fun KutReadyScreen(
             playersSeatOrder = state.seatPlayers,
             seriesId = state.seriesId,
             mode = state.mode,
-            arabitiesEnabled = false,
             islerPenaltyPoints = state.islerPenaltyPoints,
+            speakerBonusEnabled = state.speakerBonusEnabled,
+            speakerBonusPoints = state.speakerBonusPoints,
             firstSpeakerPlayerId = first,
             taskKeys = series.taskKeys,
             customSeriesId = custom?.id,
@@ -582,6 +627,14 @@ fun KutReadyScreen(
             KutSummaryRow(
               stringResource(R.string.kut_isler_penalty_title),
               state.islerPenaltyPoints.toString(),
+            )
+            KutSummaryRow(
+              stringResource(R.string.kut_speaker_bonus_title),
+              if (state.speakerBonusEnabled) {
+                state.speakerBonusPoints.toString()
+              } else {
+                stringResource(R.string.kut_off)
+              },
             )
             KutSummaryRow(stringResource(R.string.kut_ready_first_speaker), firstSpeakerName)
           }
@@ -630,6 +683,22 @@ fun KutReadyScreen(
         }
       }
     }
+  }
+}
+
+@Composable
+private fun KutPointStepperRow(label: String, value: Int, onChange: (Int) -> Unit) {
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.SpaceBetween,
+  ) {
+    Text(label, modifier = Modifier.weight(1f))
+    com.kutamerikano.app.ui.genericgame.Stepper(
+      value = value,
+      onChange = { onChange(it.coerceIn(0, 500)) },
+      label = label,
+    )
   }
 }
 

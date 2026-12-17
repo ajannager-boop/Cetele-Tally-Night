@@ -44,7 +44,6 @@ import androidx.activity.compose.BackHandler
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kutamerikano.app.R
 import com.kutamerikano.app.core.data.Player
-import com.kutamerikano.app.games.kut.KutEngine
 import com.kutamerikano.app.games.kut.KutMode
 import com.kutamerikano.app.games.kut.KutTask
 import com.kutamerikano.app.ui.design.BrandCard
@@ -100,14 +99,6 @@ fun KutGameScreen(
 
   val speaker = state.players.firstOrNull { it.id == state.speakerPlayerId }
   val currentTask = state.currentTaskKey?.let { KutTask.byKey(it) }
-  val arabitiesAvailable =
-    KutEngine.isArabitiesAvailable(
-      enabled = state.arabitiesEnabled,
-      used = state.arabitiesUsed,
-      roundIndex = state.roundIndex,
-      totalRounds = state.totalRounds,
-      completedRounds = state.completedTaskKeys.size,
-    )
   val showLeader = state.players.any { state.totalFor(it.id) != 0 }
   val leaders = if (showLeader) state.leaderPlayerIds() else emptySet()
 
@@ -160,21 +151,6 @@ fun KutGameScreen(
               fontWeight = FontWeight.Bold,
               color = MaterialTheme.colorScheme.onPrimaryContainer,
             )
-          }
-          if (arabitiesAvailable) {
-            Box(
-              modifier =
-                Modifier.clip(RoundedCornerShape(50))
-                  .background(MaterialTheme.colorScheme.secondaryContainer)
-                  .padding(horizontal = 12.dp, vertical = 6.dp),
-            ) {
-              Text(
-                stringResource(R.string.kut_arabitis_unlocked),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-              )
-            }
           }
         }
       }
@@ -249,12 +225,7 @@ fun KutGameScreen(
   }
 
   deletePenaltyTarget?.let { penalty ->
-    val penaltyLabel =
-      if (penalty.typeKey == KutEngine.ISLER_PENALTY_TYPE_KEY) {
-        stringResource(R.string.kut_penalty_isler)
-      } else {
-        penalty.label
-      }
+    val penaltyLabel = kutPenaltyLabel(penalty.typeKey, penalty.label)
     AlertDialog(
       onDismissRequest = { deletePenaltyTarget = null },
       title = { Text(stringResource(R.string.penalty_delete_title)) },
@@ -292,7 +263,7 @@ fun KutGameScreen(
         Column {
           Text(stringResource(R.string.kut_add_penalty_to))
           Text(
-            "${stringResource(R.string.kut_penalty_isler)} · ${stringResource(R.string.kut_penalty_points_format, KutEngine.ISLER_PENALTY_POINTS)}",
+            "${stringResource(R.string.kut_penalty_isler)} · ${stringResource(R.string.kut_penalty_points_format, state.islerPenaltyPoints)}",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -314,7 +285,7 @@ fun KutGameScreen(
                 modifier = Modifier.weight(1f),
               ) {
                 Text(player.fullName, modifier = Modifier.weight(1f))
-                Text("+${KutEngine.ISLER_PENALTY_POINTS}")
+                Text("+${state.islerPenaltyPoints}")
               }
             }
           }
@@ -381,14 +352,9 @@ private fun KutStandingRow(
                   .padding(start = 10.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
               verticalAlignment = Alignment.CenterVertically,
             ) {
-              val penaltyLabel =
-                if (penalty.typeKey == KutEngine.ISLER_PENALTY_TYPE_KEY) {
-                  stringResource(R.string.kut_penalty_isler)
-                } else {
-                  penalty.label
-                }
+              val penaltyLabel = kutPenaltyLabel(penalty.typeKey, penalty.label)
               Text(
-                "$penaltyLabel: +${penalty.points}",
+                "$penaltyLabel: ${if (penalty.points >= 0) "+" else ""}${penalty.points}",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onErrorContainer,
               )

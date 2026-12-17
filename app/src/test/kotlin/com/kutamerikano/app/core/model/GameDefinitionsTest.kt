@@ -19,9 +19,15 @@ class GameDefinitionsTest {
   fun playerCounts_batakModes() {
     assertTrue(GameDefinitions.playerCountValid(GameType.BATAK, mapOf("mode" to "esli"), 4))
     assertFalse(GameDefinitions.playerCountValid(GameType.BATAK, mapOf("mode" to "esli"), 3))
-    assertTrue(GameDefinitions.playerCountValid(GameType.BATAK, mapOf("mode" to "koz_maca"), 3))
-    assertTrue(GameDefinitions.playerCountValid(GameType.BATAK, mapOf("mode" to "ihale"), 3))
+    // Koz maça ve ihaleli 4 kişi; 3 kişilik biçim gömmelidir.
+    assertTrue(GameDefinitions.playerCountValid(GameType.BATAK, mapOf("mode" to "koz_maca"), 4))
+    assertFalse(GameDefinitions.playerCountValid(GameType.BATAK, mapOf("mode" to "koz_maca"), 3))
+    assertFalse(GameDefinitions.playerCountValid(GameType.BATAK, mapOf("mode" to "ihale"), 3))
     assertTrue(GameDefinitions.playerCountValid(GameType.BATAK, mapOf("mode" to "ihale"), 4))
+    assertTrue(GameDefinitions.playerCountValid(GameType.BATAK, mapOf("mode" to "gommeli"), 3))
+    assertFalse(GameDefinitions.playerCountValid(GameType.BATAK, mapOf("mode" to "gommeli"), 4))
+    assertEquals(4, GameDefinitions.minPlayers(GameType.BATAK, mapOf("mode" to "koz_maca")))
+    assertEquals(3, GameDefinitions.maxPlayers(GameType.BATAK, mapOf("mode" to "gommeli")))
   }
 
   @Test
@@ -88,6 +94,13 @@ class GameDefinitionsTest {
     val defs = GameDefinitions.defaultsFor(GameType.OKEY_101)
     assertEquals("101", defs["penaltyPoints"])
     assertEquals("off", defs["kafa"])
+    // Yeni oyun varsayılanları: çift açamadım düz 202, manuel puanlar yaygın değerler.
+    assertEquals("flat", defs["pairsNotOpenRule"])
+    assertEquals("penalty", defs["eldenPartner"])
+    assertEquals("full", defs["deckOutRule"])
+    assertEquals("101", defs["finisherPoints"])
+    assertEquals("202", defs["notOpenPoints"])
+    assertEquals("101", defs["jokerLeftPoints"])
     val presets = GameDefinitions.penaltyPresets(GameType.OKEY_101, defs)
     assertEquals(4, presets.size)
     assertTrue(presets.all { it.points == 101 })
@@ -100,8 +113,14 @@ class GameDefinitionsTest {
   @Test
   fun king_defaultsIncludeFixedModeAndIgnoredRule() {
     val defs = GameDefinitions.defaultsFor(GameType.KING)
-    assertEquals("fixed", defs["kingMode"])
+    // Yeni oyun varsayılanı seçimli (dejenere); sabit sıra seçenek olarak kalır.
+    assertEquals("choice", defs["kingMode"])
     assertEquals("ignored", defs["kingMadeRule"])
+    assertEquals("on", defs["kingFirstFourPenalty"])
+    assertEquals("minus10", defs["kingBatanRule"])
+    assertEquals("-50", defs["kingElPoints"])
+    assertEquals("-320", defs["kingRifkiPoints"])
+    assertEquals("50", defs["kingKozPoints"])
   }
 
   @Test
@@ -110,6 +129,10 @@ class GameDefinitionsTest {
     assertEquals("race", defs["endMode"])
     assertEquals("20", defs["endValue"])
     assertEquals("20", defs["startPoints"])
+    assertEquals("2/4", defs["dropProfile"])
+    assertEquals("2", defs["dropBase"])
+    assertEquals("team", defs["teamScoring"])
+    assertEquals("1", defs["indicatorPoints"])
     assertEquals(0, GameDefinitions.expectedRounds(GameType.OKEY_CLASSIC, defs))
   }
 
@@ -118,13 +141,48 @@ class GameDefinitionsTest {
     val defs = GameDefinitions.defaultsFor(GameType.BATAK)
     assertEquals("bid", defs["zeroMode"])
     assertEquals("on", defs["kozSoz"])
-    assertEquals("off", defs["kozOver"])
+    // 3+ fazla cezası yeni oyunlarda açık; maç varsayılanı 11 dağıtım;
+    // eşli savunan takım toplamı bayrağı yalnız yeni oyunlarda.
+    assertEquals("on", defs["kozOver"])
+    assertEquals("hands", defs["endMode"])
+    assertEquals("11", defs["endValue"])
+    assertEquals("team", defs["teamDefenderScoring"])
+    assertEquals(11, GameDefinitions.expectedRounds(GameType.BATAK, defs))
   }
 
   @Test
-  fun tavla_defaultsEnableCrawford() {
+  fun tavla_defaultsTraditional() {
+    // Yeni oyun varsayılanı geleneksel: küp/katmerli/Crawford kapalı.
     val defs = GameDefinitions.defaultsFor(GameType.TAVLA)
-    assertEquals("on", defs["crawford"])
+    assertEquals("traditional", defs["tavlaPreset"])
+    assertEquals("off", defs["cube"])
+    assertEquals("off", defs["katmerli"])
+    assertEquals("off", defs["crawford"])
+    assertEquals("1", defs["tavlaNormalPoints"])
+    assertEquals("2", defs["tavlaMarsPoints"])
+    assertEquals("3", defs["tavlaKatmerliPoints"])
+    // 1 puanlık tek oyun hedefi ve hedefsiz oturum desteklenir.
+    assertEquals(1, GameDefinitions.targetPoints(GameType.TAVLA, defs + ("endValue" to "1")))
+    assertEquals(
+      0,
+      GameDefinitions.targetPoints(GameType.TAVLA, defs + ("endMode" to "free")),
+    )
+    assertEquals(
+      0,
+      GameDefinitions.expectedRounds(GameType.TAVLA, defs + ("endMode" to "free")),
+    )
+  }
+
+  @Test
+  fun pisti_defaultsIncludeManualPoints() {
+    val defs = GameDefinitions.defaultsFor(GameType.PISTI)
+    assertEquals("10", defs["pistiPoints"])
+    assertEquals("20", defs["pistiValePoints"])
+    assertEquals("1", defs["pistiAcePoints"])
+    assertEquals("1", defs["pistiJackPoints"])
+    assertEquals("2", defs["pistiSinek2Points"])
+    assertEquals("3", defs["pistiKaro10Points"])
+    assertEquals("3", defs["pistiMostCardsPoints"])
   }
 
   @Test

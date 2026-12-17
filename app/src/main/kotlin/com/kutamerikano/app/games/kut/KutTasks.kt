@@ -133,6 +133,8 @@ enum class KutTask(val key: String, @param:StringRes val titleRes: Int) {
     "one_six_run_one_triple_set",
     R.string.kut_task_one_six_run_one_triple_set,
   ),
+  // Arabitiş oyundan kaldırıldı; bu kayıt yalnızca eski oturumlarda görev adını
+  // göstermek için durur, yeni oyunlarda seçilemez.
   ARABITIS("arabitis", R.string.kut_task_arabitis),
   FINAL_ROUND("final_round", R.string.kut_task_final_round),
   ;

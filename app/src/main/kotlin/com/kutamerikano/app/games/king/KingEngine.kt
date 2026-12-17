@@ -22,8 +22,46 @@ object KingEngine {
   val SONIKI = KingSection("soniki", KingKind.SELECT_TWO, expectedTotal = 2, unitPoints = -180)
   val KOZ = KingSection("koz", KingKind.COUNTS, expectedTotal = 13, unitPoints = 50)
 
+  val allSections: List<KingSection> = listOf(EL, KUPA, ERKEK, KIZ, RIFKI, SONIKI, KOZ)
+
   fun sectionByKey(key: String): KingSection =
-    listOf(EL, KUPA, ERKEK, KIZ, RIFKI, SONIKI, KOZ).firstOrNull { it.key == key } ?: EL
+    allSections.firstOrNull { it.key == key } ?: EL
+
+  // ---- Manuel puan ayarları (kurulumdaki "Puan ayarları" stepper'ları) ----
+
+  /** Bölümün birim puanının config anahtarı. Anahtar yoksa yaygın değer geçerlidir. */
+  fun pointsConfigKey(sectionKey: String): String =
+    when (sectionKey) {
+      EL.key -> "kingElPoints"
+      KUPA.key -> "kingKupaPoints"
+      ERKEK.key -> "kingErkekPoints"
+      KIZ.key -> "kingKizPoints"
+      RIFKI.key -> "kingRifkiPoints"
+      SONIKI.key -> "kingSonIkiPoints"
+      else -> "kingKozPoints"
+    }
+
+  /** Bölümü config'teki (varsa) manuel birim puanıyla döndürür. */
+  fun sectionWithPoints(section: KingSection, config: Map<String, String>): KingSection =
+    config[pointsConfigKey(section.key)]?.toIntOrNull()?.let { section.copy(unitPoints = it) }
+      ?: section
+
+  /** Bir elin dört oyuncuya dağıtacağı beklenen toplam puan. */
+  fun expectedHandTotal(section: KingSection): Int =
+    when (section.kind) {
+      KingKind.COUNTS -> section.expectedTotal * section.unitPoints
+      KingKind.SELECT_ONE -> section.unitPoints
+      KingKind.SELECT_TWO -> 2 * section.unitPoints
+    }
+
+  /**
+   * 20 elin tamamı (her ceza 2 kez + 8 koz) oynandığında toplamların
+   * ulaşması gereken değer. Varsayılan puanlarla 0'dır; manuel puanlarda
+   * sıfır dengesi denetimi bu beklenen toplama göre yapılır.
+   */
+  fun expectedMatchTotal(config: Map<String, String>): Int =
+    2 * penaltySections.sumOf { expectedHandTotal(sectionWithPoints(it, config)) } +
+      8 * expectedHandTotal(sectionWithPoints(KOZ, config))
 
   data class KingRoundDef(
     /** 1'den başlayan oyun numarası */
@@ -75,18 +113,23 @@ object KingEngine {
     countsByPlayerId.values.sum() == section.expectedTotal
 
   /** Rıfkı'da malı alan oyuncuya ceza. */
-  fun scoresForRifki(selectedPlayerId: Long, allPlayerIds: List<Long>): Map<Long, Int> =
-    allPlayerIds.associateWith { if (it == selectedPlayerId) RIFKI.unitPoints else 0 }
+  fun scoresForRifki(
+    selectedPlayerId: Long,
+    allPlayerIds: List<Long>,
+    unitPoints: Int = RIFKI.unitPoints,
+  ): Map<Long, Int> =
+    allPlayerIds.associateWith { if (it == selectedPlayerId) unitPoints else 0 }
 
   /** Son İki'de 12. ve 13. eli alanlara ayrı ayrı ceza (aynı oyuncu ikisini de alabilir). */
   fun scoresForSonIki(
     twelfthPlayerId: Long,
     thirteenthPlayerId: Long,
     allPlayerIds: List<Long>,
+    unitPoints: Int = SONIKI.unitPoints,
   ): Map<Long, Int> =
     allPlayerIds.associateWith { playerId ->
-      (if (playerId == twelfthPlayerId) SONIKI.unitPoints else 0) +
-        (if (playerId == thirteenthPlayerId) SONIKI.unitPoints else 0)
+      (if (playerId == twelfthPlayerId) unitPoints else 0) +
+        (if (playerId == thirteenthPlayerId) unitPoints else 0)
     }
 
   /** Koz oyununda King yaptı eşiğine ulaşıldı mı? */
@@ -122,16 +165,74 @@ object KingEngine {
     return rights
   }
 
-  /** Bu elde seçenin seçebileceği bölümler (ilk 4 elde yalnızca cezalar). */
+  /** Her ceza oyunu bütün oyunda en çok bu kadar kez seçilebilir. */
+  const val MAX_PENALTY_PLAYS = 2
+
+  /**
+   * Her cezanın oyunda kaç kez seçildiği (küresel sayaç; seçen kim olursa
+   * olsun). Eski oturumlarda da geçmiş ellerden türetilir.
+   */
+  fun penaltyPlayCounts(playedSelections: List<Pair<Int, String>>): Map<String, Int> =
+    penaltySections.associate { section ->
+      section.key to playedSelections.count { it.second == section.key }
+    }
+
+  /** İlk 4 el yalnızca ceza kuralı açık mı? Anahtar yoksa (eski oturum) açıktır. */
+  fun firstFourPenaltyOnly(config: Map<String, String>): Boolean =
+    config["kingFirstFourPenalty"] != "off"
+
+  /**
+   * Bu elde seçenin seçebileceği bölümler. Seçen aynı cezayı iki kez
+   * seçemez; her ceza oyunda en çok [MAX_PENALTY_PLAYS] kez oynanır
+   * (küresel sayaç dolan ceza seçilemez). İlk 4 elde yalnızca ceza kuralı
+   * açıksa koz seçilemez.
+   *
+   * Kilitlenme koruması: kuralı ihlal etmiş eski oturumlarda (bir ceza
+   * 2'den çok oynanmışsa) ya da dağılım seçeni cezasız bırakırsa oyun
+   * durmaz — önce koz (hakkı varsa), o da yoksa seçenin henüz seçmediği
+   * en az oynanmış cezalar sunulur.
+   */
   fun choiceAvailableSections(
     selectorSeat: Int,
     playedSelections: List<Pair<Int, String>>,
     handIndexZeroBased: Int,
+    firstFourPenaltyOnly: Boolean = true,
   ): List<KingSection> {
     val takenPenaltyKeys =
       playedSelections.filter { it.first == selectorSeat && it.second != KOZ.key }.map { it.second }.toSet()
-    val penalties = penaltySections.filter { it.key !in takenPenaltyKeys }
+    val playCounts = penaltyPlayCounts(playedSelections)
+    val penalties =
+      penaltySections.filter {
+        it.key !in takenPenaltyKeys && (playCounts[it.key] ?: 0) < MAX_PENALTY_PLAYS
+      }
     val kozRemaining = playedSelections.count { it.first == selectorSeat && it.second == KOZ.key } < 2
-    return if (handIndexZeroBased < 4 || !kozRemaining) penalties else penalties + KOZ
+    val kozAllowed = kozRemaining && (!firstFourPenaltyOnly || handIndexZeroBased >= 4)
+    val available = if (kozAllowed) penalties + KOZ else penalties
+    if (available.isNotEmpty()) return available
+    if (kozRemaining) return listOf(KOZ)
+    return penaltySections
+      .filter { it.key !in takenPenaltyKeys }
+      .sortedBy { playCounts[it.key] ?: 0 }
+      .ifEmpty { penaltySections }
   }
+
+  // ---- Çıktı / batan durumu (yalnızca gösterim; toplamlar sıfır dengelidir) ----
+
+  const val BATAN_BELOW_ZERO = "belowZero"
+  const val BATAN_MINUS_TEN = "minus10"
+
+  enum class KingStatus { OUT, BETWEEN, BATAN }
+
+  /**
+   * Toplam 0 ve üzeri çıkmış sayılır. Batan sınırı yaygın uygulamada
+   * −10 ve altıdır (arası ne çıkmış ne batmıştır); "0'ın altı" ev
+   * kuralında negatif herkes batandır. Anahtar yoksa (eski oturum)
+   * eski sınır (0'ın altı) geçerlidir.
+   */
+  fun statusFor(total: Int, batanRule: String?): KingStatus =
+    when {
+      total >= 0 -> KingStatus.OUT
+      batanRule == BATAN_MINUS_TEN && total > -10 -> KingStatus.BETWEEN
+      else -> KingStatus.BATAN
+    }
 }
