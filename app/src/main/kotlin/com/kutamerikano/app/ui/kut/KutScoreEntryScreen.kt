@@ -37,6 +37,8 @@ import com.kutamerikano.app.R
 import com.kutamerikano.app.games.kut.KutEngine
 import com.kutamerikano.app.games.kut.KutTask
 import com.kutamerikano.app.ui.design.BrandCard
+import com.kutamerikano.app.ui.design.GameFeedbackKind
+import com.kutamerikano.app.ui.design.rememberGameFeedback
 
 @Composable
 fun KutScoreEntryScreen(
@@ -55,6 +57,7 @@ fun KutScoreEntryScreen(
     )
   }
   var showError by remember(roundKey) { mutableStateOf(false) }
+  val feedback = rememberGameFeedback()
 
   val currentTask = state.currentTaskKey?.let { KutTask.byKey(it) }
 
@@ -79,7 +82,10 @@ fun KutScoreEntryScreen(
               }.toMap()
             if (parsed.size == state.players.size) {
               showError = false
-              viewModel.saveScores(parsed) { onSaved() }
+              viewModel.saveScores(parsed) {
+                feedback.play(GameFeedbackKind.SAVE)
+                onSaved()
+              }
             } else {
               showError = true
             }

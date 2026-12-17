@@ -1,5 +1,6 @@
 package com.kutamerikano.app.core.data
 
+import androidx.room.withTransaction
 import com.kutamerikano.app.games.kut.KutMode
 import kotlinx.coroutines.flow.Flow
 
@@ -61,17 +62,19 @@ class KutGameRepository(private val db: AppDatabase) {
           "islerPenalty" to islerPenaltyPoints.toString(),
         )
       )
-    val sessionId =
-      sessionDao.insert(
-        GameSessionEntity(gameType = GAME_TYPE_KUT, configJson = config, status = "ACTIVE")
-      )
-    val entities =
-      playersSeatOrder.mapIndexed { index, player ->
-        SessionPlayerEntity(sessionId = sessionId, playerId = player.id, seatOrder = index)
-      }
-    val ids = sessionDao.insertPlayers(entities)
-    val mapping = playersSeatOrder.map { it.id }.zip(ids).toMap()
-    return sessionId to mapping
+    return db.withTransaction {
+      val sessionId =
+        sessionDao.insert(
+          GameSessionEntity(gameType = GAME_TYPE_KUT, configJson = config, status = "ACTIVE")
+        )
+      val entities =
+        playersSeatOrder.mapIndexed { index, player ->
+          SessionPlayerEntity(sessionId = sessionId, playerId = player.id, seatOrder = index)
+        }
+      val ids = sessionDao.insertPlayers(entities)
+      val mapping = playersSeatOrder.map { it.id }.zip(ids).toMap()
+      sessionId to mapping
+    }
   }
 
   suspend fun createRound(
@@ -100,18 +103,20 @@ class KutGameRepository(private val db: AppDatabase) {
     scoresByPlayerId: Map<Long, Int>,
   ) {
     val now = System.currentTimeMillis()
-    scoresByPlayerId.forEach { (playerId, points) ->
-      val sessionPlayerId = sessionPlayerIdByPlayerId[playerId] ?: return@forEach
-      scoreDao.deleteByRoundAndPlayer(roundId, sessionPlayerId)
-      scoreDao.insert(
-        ScoreEntryEntity(
-          roundId = roundId,
-          sessionPlayerId = sessionPlayerId,
-          points = points,
-          createdAt = now,
-          updatedAt = now,
+    db.withTransaction {
+      scoresByPlayerId.forEach { (playerId, points) ->
+        val sessionPlayerId = sessionPlayerIdByPlayerId[playerId] ?: return@forEach
+        scoreDao.deleteByRoundAndPlayer(roundId, sessionPlayerId)
+        scoreDao.insert(
+          ScoreEntryEntity(
+            roundId = roundId,
+            sessionPlayerId = sessionPlayerId,
+            points = points,
+            createdAt = now,
+            updatedAt = now,
+          )
         )
-      )
+      }
     }
   }
 
@@ -255,4 +260,4 @@ class KutGameRepository(private val db: AppDatabase) {
 }
 
 private fun PlayerEntity.toDomain(): Player =
-  Player(id = id, firstName = firstName, lastName = lastName, colorIndex = colorIndex)
+  Player(id = id, firstName = firstName, lastName = lastName, colorIndex = colorIndex, archived = archived)

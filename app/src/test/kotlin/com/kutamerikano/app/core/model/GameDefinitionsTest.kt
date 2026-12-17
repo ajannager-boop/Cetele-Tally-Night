@@ -195,4 +195,140 @@ class GameDefinitionsTest {
       GameDefinitions.targetReached(GameType.PISTI, mapOf("endMode" to "target", "endValue" to "101"), mapOf(1L to 100))
     )
   }
+
+  @Test
+  fun winners_teamsTieBothTeamsWin() {
+    // Team 0 = 50+60 = 110, Team 1 = 55+55 = 110 → iki takım da kazanan.
+    val totals = mapOf(1L to 50, 2L to 55, 3L to 60, 4L to 55)
+    val winners =
+      GameDefinitions.winners(GameType.BATAK, mapOf("mode" to "esli"), listOf(1L, 2L, 3L, 4L), totals)
+    assertEquals(setOf(1L, 2L, 3L, 4L), winners)
+  }
+
+  @Test
+  fun winners_teamsLowTieBothTeamsWin() {
+    // 101 eşli: düşük takım kazanır; takım toplamları eşitse hepsi kazanan.
+    val totals = mapOf(1L to 100, 2L to 90, 3L to 50, 4L to 60)
+    val winners =
+      GameDefinitions.winners(
+        GameType.OKEY_101,
+        mapOf("mode" to "teams"),
+        listOf(1L, 2L, 3L, 4L),
+        totals,
+      )
+    assertEquals(setOf(1L, 2L, 3L, 4L), winners)
+  }
+
+  @Test
+  fun winners_101LoserBoundaryTieExpandsLast1() {
+    // En yüksekte iki oyuncu eşit: ikisi de kaybeden, kazananlar diğerleri.
+    val totals = mapOf(1L to 250, 2L to 250, 3L to 80, 4L to 100)
+    val winners =
+      GameDefinitions.winners(
+        GameType.OKEY_101,
+        mapOf("mode" to "single", "lossRule" to "last1"),
+        listOf(1L, 2L, 3L, 4L),
+        totals,
+      )
+    assertEquals(setOf(3L, 4L), winners)
+  }
+
+  @Test
+  fun winners_101LoserBoundaryTieExpandsLast2() {
+    // last2 sınırı 120; 120'deki iki oyuncu da kaybeden tarafında.
+    val totals = mapOf(1L to 250, 2L to 120, 3L to 120, 4L to 80)
+    val winners =
+      GameDefinitions.winners(
+        GameType.OKEY_101,
+        mapOf("mode" to "single", "lossRule" to "last2"),
+        listOf(1L, 2L, 3L, 4L),
+        totals,
+      )
+    assertEquals(setOf(4L), winners)
+  }
+
+  @Test
+  fun winners_101AllEqualNoWinners() {
+    val totals = mapOf(1L to 100, 2L to 100, 3L to 100, 4L to 100)
+    val winners =
+      GameDefinitions.winners(
+        GameType.OKEY_101,
+        mapOf("mode" to "single", "lossRule" to "last1"),
+        listOf(1L, 2L, 3L, 4L),
+        totals,
+      )
+    assertEquals(emptySet<Long>(), winners)
+  }
+
+  @Test
+  fun targetReached_customLowEndsOnlyWhenTargetExceeded() {
+    val config = mapOf("winnerHigh" to "false", "endMode" to "target", "endValue" to "101")
+    // Başlangıçta (0) ve hedefe tam eşitken oyun bitmez.
+    assertFalse(GameDefinitions.targetReached(GameType.CUSTOM, config, mapOf(1L to 0, 2L to 0)))
+    assertFalse(GameDefinitions.targetReached(GameType.CUSTOM, config, mapOf(1L to 101, 2L to 40)))
+    // Bir oyuncu hedefi aşınca biter.
+    assertTrue(GameDefinitions.targetReached(GameType.CUSTOM, config, mapOf(1L to 102, 2L to 40)))
+    // En düşük kazanır.
+    assertEquals(
+      setOf(2L),
+      GameDefinitions.winners(GameType.CUSTOM, config, listOf(1L, 2L), mapOf(1L to 102, 2L to 40)),
+    )
+  }
+
+  @Test
+  fun isTiedAtTarget_highDirection() {
+    val config = mapOf("mode" to "single", "endMode" to "target", "endValue" to "101")
+    val seats = listOf(1L, 2L, 3L)
+    assertTrue(
+      GameDefinitions.isTiedAtTarget(GameType.PISTI, config, seats, mapOf(1L to 120, 2L to 120, 3L to 50))
+    )
+    assertFalse(
+      GameDefinitions.isTiedAtTarget(GameType.PISTI, config, seats, mapOf(1L to 120, 2L to 110, 3L to 50))
+    )
+    // Hedefe ulaşılmadıysa beraberlik sayılmaz.
+    assertFalse(
+      GameDefinitions.isTiedAtTarget(GameType.PISTI, config, seats, mapOf(1L to 90, 2L to 90, 3L to 50))
+    )
+  }
+
+  @Test
+  fun isTiedAtTarget_lowDirection() {
+    val config = mapOf("winnerHigh" to "false", "endMode" to "target", "endValue" to "101")
+    val seats = listOf(1L, 2L, 3L)
+    // Hedef aşıldı ve en düşük paylaşılıyor → bir el daha.
+    assertTrue(
+      GameDefinitions.isTiedAtTarget(GameType.CUSTOM, config, seats, mapOf(1L to 150, 2L to 40, 3L to 40))
+    )
+    // En düşük tek kişide → oyun biter.
+    assertFalse(
+      GameDefinitions.isTiedAtTarget(GameType.CUSTOM, config, seats, mapOf(1L to 150, 2L to 40, 3L to 60))
+    )
+    // Hedef aşılmadıysa en düşük eşitliği oyunu uzatmaz.
+    assertFalse(
+      GameDefinitions.isTiedAtTarget(GameType.CUSTOM, config, seats, mapOf(1L to 90, 2L to 40, 3L to 40))
+    )
+  }
+
+  @Test
+  fun isTiedAtTarget_teamsUsesTeamTotals() {
+    // Takım toplamları eşit ve hedef üstünde → beraberlik.
+    val config = mapOf("mode" to "esli", "endMode" to "target", "endValue" to "101")
+    val seats = listOf(1L, 2L, 3L, 4L)
+    assertTrue(
+      GameDefinitions.isTiedAtTarget(
+        GameType.BATAK,
+        config,
+        seats,
+        mapOf(1L to 60, 2L to 55, 3L to 50, 4L to 55),
+      )
+    )
+    assertFalse(
+      GameDefinitions.isTiedAtTarget(
+        GameType.BATAK,
+        config,
+        seats,
+        mapOf(1L to 60, 2L to 55, 3L to 51, 4L to 55),
+      )
+    )
+  }
 }

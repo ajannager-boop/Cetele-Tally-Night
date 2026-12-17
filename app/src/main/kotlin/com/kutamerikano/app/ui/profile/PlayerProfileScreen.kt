@@ -33,6 +33,7 @@ import com.kutamerikano.app.core.model.GameDefinitions
 import com.kutamerikano.app.ui.kut.KutAvatar
 import com.kutamerikano.app.ui.kut.KutTopBar
 import com.kutamerikano.app.ui.design.BrandCard
+import com.kutamerikano.app.ui.design.BrandLoading
 
 @Composable
 fun PlayerProfileScreen(
@@ -42,10 +43,12 @@ fun PlayerProfileScreen(
   onBack: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val players by playerRepository.players.collectAsState(initial = emptyList())
-  val player = players.firstOrNull { it.id == playerId }
-  var games by remember(playerId) { mutableStateOf<List<GenericSessionSnapshot>>(emptyList()) }
-  LaunchedEffect(playerId) { games = genericRepository.loadFinishedSnapshots() }
+  val players by playerRepository.players.collectAsState(initial = null)
+  val player = players?.firstOrNull { it.id == playerId }
+  var loadedGames by remember(playerId) { mutableStateOf<List<GenericSessionSnapshot>?>(null) }
+  LaunchedEffect(playerId) { loadedGames = genericRepository.loadFinishedSnapshots() }
+  val games = loadedGames.orEmpty()
+  val loading = players == null || loadedGames == null
 
   val myGames = games.filter { game -> game.playersSeatOrder.any { it.id == playerId } }
   val wins =
@@ -72,6 +75,10 @@ fun PlayerProfileScreen(
     modifier = modifier,
     topBar = { KutTopBar(title = stringResource(R.string.player_profile_title), onBack = onBack) },
   ) { innerPadding ->
+    if (loading) {
+      BrandLoading(modifier = Modifier.padding(innerPadding))
+      return@Scaffold
+    }
     LazyColumn(
       modifier = Modifier.fillMaxSize().padding(innerPadding),
       contentPadding = PaddingValues(16.dp),

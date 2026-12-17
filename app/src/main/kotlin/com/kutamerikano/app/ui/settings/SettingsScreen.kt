@@ -106,6 +106,7 @@ fun SettingsScreen(
   val backupExportDoneText = stringResource(R.string.backup_export_done)
   val backupImportDoneText = stringResource(R.string.backup_import_done)
   val backupErrorText = stringResource(R.string.backup_error)
+  val backupTooLargeText = stringResource(R.string.backup_too_large)
   val scope = rememberCoroutineScope()
   var backupMessage by remember { mutableStateOf<String?>(null) }
   var pendingImportText by remember { mutableStateOf<String?>(null) }
@@ -126,13 +127,36 @@ fun SettingsScreen(
     rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
       if (uri != null) {
         scope.launch {
-          val text = runCatching {
-            context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.readText()
-          }.getOrNull()
-          if (text.isNullOrBlank()) {
-            backupMessage = backupErrorText
-          } else {
-            pendingImportText = text
+          // Boyut sınırı okuma sırasında uygulanır; devasa dosya belleğe alınmaz.
+          // null sonuç = sınır aşıldı, exception = okuma hatası.
+          val result = runCatching {
+            val input =
+              context.contentResolver.openInputStream(uri)
+                ?: throw java.io.IOException("cannot open backup file")
+            input.use {
+              val out = java.io.ByteArrayOutputStream()
+              val chunk = ByteArray(8192)
+              var total = 0
+              var tooLarge = false
+              while (!tooLarge) {
+                val read = it.read(chunk)
+                if (read < 0) break
+                total += read
+                if (total > com.kutamerikano.app.core.data.BackupManager.MAX_BACKUP_BYTES) {
+                  tooLarge = true
+                } else {
+                  out.write(chunk, 0, read)
+                }
+              }
+              if (tooLarge) null else out.toString(Charsets.UTF_8.name())
+            }
+          }
+          val text = result.getOrNull()
+          when {
+            result.isFailure -> backupMessage = backupErrorText
+            text == null -> backupMessage = backupTooLargeText
+            text.isBlank() -> backupMessage = backupErrorText
+            else -> pendingImportText = text
           }
         }
       }

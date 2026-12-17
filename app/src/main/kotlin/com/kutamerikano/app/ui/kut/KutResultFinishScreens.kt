@@ -20,6 +20,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
@@ -33,6 +34,8 @@ import com.kutamerikano.app.R
 import com.kutamerikano.app.games.kut.KutTask
 import com.kutamerikano.app.util.shareScoreSnapshot
 import com.kutamerikano.app.ui.design.BrandCard
+import com.kutamerikano.app.ui.design.GameFeedbackKind
+import com.kutamerikano.app.ui.design.rememberGameFeedback
 
 @Composable
 fun KutResultScreen(
@@ -184,6 +187,10 @@ fun KutFinishScreen(
   val isTie = winners.size > 1
   val winnerNames = winners.joinToString(", ") { it.fullName }
   val appContext = LocalContext.current
+  val feedback = rememberGameFeedback()
+  LaunchedEffect(state.sessionId) {
+    if (state.sessionId > 0) feedback.play(GameFeedbackKind.FINISH)
+  }
 
   Scaffold(containerColor = Color.Transparent, modifier = modifier) { innerPadding ->
     LazyColumn(

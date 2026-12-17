@@ -3,11 +3,14 @@ package com.kutamerikano.app.core.data
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.core.IOException
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 
 enum class LanguageSetting(val code: String) {
@@ -45,7 +48,11 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 class SettingsRepository(private val context: Context) {
   private val sharedPrefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
-  val preferences: Flow<Preferences> = context.dataStore.data
+  // Bozuk preferences dosyası uygulamayı çökertmesin: varsayılanlara düş.
+  val preferences: Flow<Preferences> =
+    context.dataStore.data.catch { e ->
+      if (e is IOException) emit(emptyPreferences()) else throw e
+    }
 
   val settings: Flow<AppSettings> =
     preferences.map { prefs ->

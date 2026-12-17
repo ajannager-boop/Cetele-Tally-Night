@@ -30,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,13 +53,13 @@ private const val FEEDBACK_RECIPIENT = "ajannager@gmail.com"
 fun FeedbackScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
-  var category by remember { mutableStateOf("suggestion") }
-  var name by remember { mutableStateOf("") }
-  var message by remember { mutableStateOf("") }
-  var messageError by remember { mutableStateOf(false) }
+  var category by rememberSaveable { mutableStateOf("suggestion") }
+  var name by rememberSaveable { mutableStateOf("") }
+  var message by rememberSaveable { mutableStateOf("") }
+  var messageError by rememberSaveable { mutableStateOf(false) }
   var sending by remember { mutableStateOf(false) }
-  var sent by remember { mutableStateOf(false) }
-  var showError by remember { mutableStateOf(false) }
+  var sent by rememberSaveable { mutableStateOf(false) }
+  var showError by rememberSaveable { mutableStateOf(false) }
   val appName = stringResource(R.string.app_name)
   val noMailAppText = stringResource(R.string.feedback_no_mail_app)
   val categoryLabels =
@@ -161,6 +162,11 @@ fun FeedbackScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
       Text(
         stringResource(R.string.feedback_subtitle),
         style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+      Text(
+        stringResource(R.string.feedback_privacy_note),
+        style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
       OptionChips(

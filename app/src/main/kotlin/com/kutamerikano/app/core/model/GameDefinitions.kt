@@ -145,11 +145,50 @@ object GameDefinitions {
       else -> 0
     }
 
+  /**
+   * Hedefe ulaşıldı mı? [totals] görünen toplamlardır (başlangıç puanı dahil).
+   *
+   * Yüksek skor kazanırsa: biri hedefe ulaşınca/aşınca biter.
+   * Düşük skor kazanırsa (özel oyun): skorlar hedefin altında başlar; bir
+   * oyuncu hedefi AŞINCA oyun biter ve en düşük toplam kazanır. (Eski
+   * "en düşük <= hedef" kuralı, skorlar 0'dan başladığı için pozitif hedefte
+   * ilk elde oyunu bitiriyordu.)
+   */
   fun targetReached(type: GameType, config: Map<String, String>, totals: Map<Long, Int>): Boolean {
     val target = targetPoints(type, config)
     if (target <= 0 || totals.isEmpty()) return false
     return if (winnerHighest(type, config)) totals.values.max() >= target
-    else totals.values.min() <= target
+    else totals.values.max() > target
+  }
+
+  /**
+   * Hedef aşıldığı hâlde kazanan konumunda beraberlik var mı? (Beraberlikte
+   * bir el daha oynanır.) [totals] görünen toplamlardır; eşli oyunda takım
+   * toplamlarına bakılır. Yüksek yönde en yüksek, düşük yönde en düşük
+   * toplamın paylaşılması beraberliktir.
+   */
+  fun isTiedAtTarget(
+    type: GameType,
+    config: Map<String, String>,
+    seatPlayerIds: List<Long>,
+    totals: Map<Long, Int>,
+  ): Boolean {
+    val target = targetPoints(type, config)
+    if (target <= 0 || seatPlayerIds.isEmpty()) return false
+    val values: Collection<Int> =
+      if (isTeams(type, config) && seatPlayerIds.size == 4) {
+        teamTotals(seatPlayerIds, totals).values
+      } else {
+        seatPlayerIds.map { totals[it] ?: 0 }
+      }
+    if (values.isEmpty()) return false
+    return if (winnerHighest(type, config)) {
+      val best = values.max()
+      best >= target && values.count { it == best } > 1
+    } else {
+      // Düşük yön: oyun biri hedefi aşınca biter; en düşük paylaşılıyorsa beraberlik.
+      values.max() > target && values.count { it == values.min() } > 1
+    }
   }
 
   fun penaltyPresets(type: GameType, config: Map<String, String>): List<PenaltyPreset> =
@@ -203,17 +242,22 @@ object GameDefinitions {
   ): Set<Long> {
     if (seatPlayerIds.isEmpty()) return emptySet()
     if (type == GameType.OKEY_101 && !isTeams(type, config)) {
+      // Kaybeden sınırında eşit puan varsa eşitlerin hepsi kaybeden tarafındadır;
+      // kaybeden sayısı eşitlikte genişler. Herkes eşitse kazanan yoktur.
       val sortedDesc = seatPlayerIds.sortedByDescending { totals[it] ?: 0 }
-      val loserCount = if (config["lossRule"] == "last2") 2 else 1
-      val losers = sortedDesc.take(loserCount.coerceAtMost(seatPlayerIds.size)).toSet()
-      return seatPlayerIds.filter { it !in losers }.toSet()
+      val loserCount = (if (config["lossRule"] == "last2") 2 else 1)
+        .coerceAtMost(seatPlayerIds.size)
+      val loserThreshold = totals[sortedDesc[loserCount - 1]] ?: 0
+      return seatPlayerIds.filter { (totals[it] ?: 0) < loserThreshold }.toSet()
     }
     if (isTeams(type, config) && seatPlayerIds.size == 4) {
+      // Eşit en iyi takımların hepsi kazanır (beraberlikte ilk takım seçilmez).
       val teamTotals = teamTotals(seatPlayerIds, totals)
-      val bestTeam =
-        if (winnerHighest(type, config)) teamTotals.maxByOrNull { it.value }?.key
-        else teamTotals.minByOrNull { it.value }?.key
-      return seatPlayerIds.filterIndexed { index, _ -> teamOf(index) == bestTeam }.toSet()
+      val bestValue =
+        if (winnerHighest(type, config)) teamTotals.values.maxOrNull()
+        else teamTotals.values.minOrNull()
+      val winningTeams = teamTotals.filterValues { it == bestValue }.keys
+      return seatPlayerIds.filterIndexed { index, _ -> teamOf(index) in winningTeams }.toSet()
     }
     val best =
       if (winnerHighest(type, config)) seatPlayerIds.maxOf { totals[it] ?: 0 }

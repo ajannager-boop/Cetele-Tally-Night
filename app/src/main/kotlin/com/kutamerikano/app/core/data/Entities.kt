@@ -12,6 +12,9 @@ data class PlayerEntity(
   val lastName: String = "",
   val colorIndex: Int = 0,
   val createdAt: Long = System.currentTimeMillis(),
+  // Soft-delete: arşivli oyuncu listelerde/seçimlerde görünmez ama geçmiş
+  // oyunlar, istatistikler ve profil korunur (CASCADE ile geçmiş bozulmaz).
+  val archived: Boolean = false,
 )
 
 @Entity(tableName = "game_sessions")

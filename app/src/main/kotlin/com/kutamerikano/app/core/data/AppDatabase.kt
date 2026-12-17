@@ -3,7 +3,6 @@ package com.kutamerikano.app.core.data
 import android.content.Context
 import androidx.room.Dao
 import androidx.room.Database
-import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Room
@@ -15,12 +14,17 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface PlayerDao {
-  @Query("SELECT * FROM players ORDER BY firstName COLLATE NOCASE, lastName COLLATE NOCASE")
+  // Oyuncu listesi ve kurulum seçimleri: arşivliler görünmez.
+  @Query(
+    "SELECT * FROM players WHERE archived = 0 " +
+      "ORDER BY firstName COLLATE NOCASE, lastName COLLATE NOCASE"
+  )
   fun observeAll(): Flow<List<PlayerEntity>>
 
-  @Query("SELECT COUNT(*) FROM players")
+  @Query("SELECT COUNT(*) FROM players WHERE archived = 0")
   fun observeCount(): Flow<Int>
 
+  // Arşivliler dahil tüm oyuncular (geçmiş/istatistik/yedek için).
   @Query("SELECT * FROM players")
   suspend fun getAllOnce(): List<PlayerEntity>
 
@@ -39,8 +43,7 @@ interface PlayerDao {
   @Update
   suspend fun update(player: PlayerEntity)
 
-  @Delete
-  suspend fun delete(player: PlayerEntity)
+  // Not: tek oyuncu silme yok; oyuncu kaldırma soft-delete (archived) ile yapılır.
 }
 
 @Database(
@@ -56,8 +59,8 @@ interface PlayerDao {
     CustomGameEntity::class,
     AuditLogEntity::class,
   ],
-  version = 4,
-  exportSchema = false,
+  version = 5,
+  exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
   abstract fun playerDao(): PlayerDao
@@ -108,6 +111,13 @@ abstract class AppDatabase : RoomDatabase() {
           )
         }
       }
+    private val MIGRATION_4_5 =
+      object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+          // Soft-delete bayrağı; mevcut oyuncular arşivsiz başlar.
+          db.execSQL("ALTER TABLE `players` ADD COLUMN `archived` INTEGER NOT NULL DEFAULT 0")
+        }
+      }
     @Volatile private var instance: AppDatabase? = null
 
     fun getInstance(context: Context): AppDatabase =
@@ -117,7 +127,7 @@ abstract class AppDatabase : RoomDatabase() {
             AppDatabase::class.java,
             "kutamerikano.db",
           )
-          .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+          .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
           .build()
           .also { instance = it }
       }

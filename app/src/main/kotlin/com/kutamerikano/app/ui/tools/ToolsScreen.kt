@@ -19,6 +19,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -197,14 +199,22 @@ private fun CoinSection() {
 
 @Composable
 private fun TimerSection() {
-  var totalSeconds by remember { mutableIntStateOf(5 * 60) }
-  var remaining by remember { mutableIntStateOf(5 * 60) }
-  var running by remember { mutableStateOf(false) }
-  LaunchedEffect(running) {
-    while (running && remaining > 0) {
-      delay(1000)
-      if (remaining > 0) remaining--
-      if (remaining == 0) running = false
+  var totalSeconds by rememberSaveable { mutableIntStateOf(5 * 60) }
+  var remaining by rememberSaveable { mutableIntStateOf(5 * 60) }
+  var running by rememberSaveable { mutableStateOf(false) }
+  // Bitiş zaman damgası: rotation/process ölümünde sayaç sıfırlanmaz,
+  // kalan süre her seferinde damgadan hesaplanır (kayma birikmez).
+  var endAtMillis by rememberSaveable { mutableLongStateOf(0L) }
+  LaunchedEffect(running, endAtMillis) {
+    if (!running) return@LaunchedEffect
+    while (true) {
+      val millisLeft = endAtMillis - System.currentTimeMillis()
+      remaining = ((millisLeft + 999) / 1000).toInt().coerceAtLeast(0)
+      if (millisLeft <= 0) {
+        running = false
+        break
+      }
+      delay(minOf(250L, millisLeft))
     }
   }
   val mm = remaining / 60
@@ -216,6 +226,7 @@ private fun TimerSection() {
       selectedKey = (totalSeconds / 60).toString(),
       onSelect = { value ->
         running = false
+        endAtMillis = 0L
         totalSeconds = (value.toIntOrNull() ?: 5) * 60
         remaining = totalSeconds
       },
@@ -228,8 +239,19 @@ private fun TimerSection() {
     )
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
       Button(
-        onClick = { running = !running },
-        enabled = remaining > 0 || !running,
+        onClick = {
+          if (running) {
+            remaining =
+              ((endAtMillis - System.currentTimeMillis() + 999) / 1000)
+                .toInt()
+                .coerceAtLeast(0)
+            running = false
+          } else if (remaining > 0) {
+            endAtMillis = System.currentTimeMillis() + remaining * 1000L
+            running = true
+          }
+        },
+        enabled = remaining > 0,
         modifier = Modifier.weight(1f),
       ) {
         Text(stringResource(if (running) R.string.tools_timer_pause else R.string.tools_timer_start))
@@ -237,6 +259,7 @@ private fun TimerSection() {
       OutlinedButton(
         onClick = {
           running = false
+          endAtMillis = 0L
           remaining = totalSeconds
         },
         modifier = Modifier.weight(1f),
@@ -249,9 +272,9 @@ private fun TimerSection() {
 
 @Composable
 private fun NamePickerSection() {
-  var input by remember { mutableStateOf("") }
-  var picked by remember { mutableStateOf<String?>(null) }
-  var error by remember { mutableStateOf(false) }
+  var input by rememberSaveable { mutableStateOf("") }
+  var picked by rememberSaveable { mutableStateOf<String?>(null) }
+  var error by rememberSaveable { mutableStateOf(false) }
   SectionCard(stringResource(R.string.tools_name_title), androidx.compose.material.icons.Icons.Rounded.Shuffle, com.kutamerikano.app.ui.theme.BrandTea to com.kutamerikano.app.ui.theme.BrandTeaLight) {
     OutlinedTextField(
       value = input,
@@ -286,13 +309,5 @@ private fun NamePickerSection() {
     ) {
       Text(stringResource(R.string.tools_name_pick))
     }
-  }
-}
-
-@androidx.compose.ui.tooling.preview.Preview(name = "Tools dark", widthDp = 390, heightDp = 844, showBackground = true)
-@Composable
-private fun ToolsPreview() {
-  com.kutamerikano.app.ui.theme.KutAppTheme(darkTheme = true) {
-    com.kutamerikano.app.ui.design.BrandBackground { ToolsScreen(onBack = {}) }
   }
 }

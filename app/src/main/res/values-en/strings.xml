@@ -42,8 +42,9 @@
     <string name="field_last_name">Last name (optional)</string>
     <string name="player_name_required">First name is required</string>
     <string name="player_duplicate">This player is already registered</string>
-    <string name="player_delete_title">Delete %1$s?</string>
-    <string name="player_delete_confirm">This player will be permanently deleted.</string>
+    <string name="player_delete_title">Remove %1$s?</string>
+    <string name="player_delete_confirm">The player will be removed from the list; their past games and statistics will be kept. You can add a new player with the same name.</string>
+    <string name="player_remove_action">Remove</string>
 
     <string name="games_title">New Game</string>
     <string name="games_subtitle">Choose the game you want to play</string>
@@ -425,6 +426,7 @@
     <string name="feedback_error">Could not send the message. Check your connection and try again.</string>
     <string name="feedback_send_via_email">Send via email</string>
     <string name="feedback_retry">Try again</string>
+    <string name="feedback_privacy_note">Privacy: When you tap Send, your name (if provided), your message and device info (app version, Android version, device model, language) are sent to us. Your game data stays on your device and is not sent.</string>
     <string name="common_undo">Undo</string>
     <string name="undo_confirm_message">The last saved hand will be deleted. Are you sure?</string>
     <string name="generic_leader_gap_format">Leader: %1$s · Gap: %2$s</string>
@@ -499,6 +501,7 @@
     <string name="backup_import_done">Backup restored.</string>
     <string name="backup_import_confirm">Current data will be deleted and the backup loaded. Are you sure?</string>
     <string name="backup_error">The operation failed.</string>
+    <string name="backup_too_large">File is too large (max 10 MB).</string>
     <string name="history_edit_title">Edit Hand</string>
     <string name="history_audit_title">Change History</string>
     <string name="history_audit_format">%1$s · Hand %2$d · %3$s: %4$d → %5$d</string>
@@ -523,4 +526,13 @@
     <string name="generic_score_chart_title">Score Chart</string>
     <string name="batak_teams_partner_hint">Partner: %1$s (trick totals are combined per team)</string>
     <string name="batak_koz_soz_note">Each player sets their own contract; making it scores 10×contract + overtricks, failing scores −10×contract.</string>
+    <string name="share_column_player">PLAYER</string>
+    <string name="share_column_score">SCORE</string>
+    <string name="share_winner_format">Winner: %1$s</string>
+    <string name="share_footer">Çetele · Tally Night</string>
+    <string name="penalty_delete_title">Delete penalty?</string>
+    <string name="penalty_delete_confirm_format">The %1$s penalty (%2$d points) will be deleted.</string>
+    <string name="stepper_increase_format">Increase %1$s</string>
+    <string name="stepper_decrease_format">Decrease %1$s</string>
+    <string name="stepper_value_label">Value</string>
 </resources>

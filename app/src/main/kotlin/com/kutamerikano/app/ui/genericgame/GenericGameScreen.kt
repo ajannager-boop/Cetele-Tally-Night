@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Environment
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -40,6 +42,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -51,12 +55,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -77,6 +87,10 @@ import com.kutamerikano.app.ui.kut.KutAvatar
 import com.kutamerikano.app.util.shareScoreSnapshot
 import androidx.compose.ui.platform.LocalContext
 import com.kutamerikano.app.ui.design.BrandCard
+import com.kutamerikano.app.ui.design.BrandLoading
+import com.kutamerikano.app.ui.design.GameFeedbackKind
+import com.kutamerikano.app.ui.design.rememberGameFeedback
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -90,11 +104,41 @@ fun GenericGameScreen(
   val state by viewModel.uiState.collectAsStateWithLifecycle()
   val snapshot = state.snapshot
   val appContext = androidx.compose.ui.platform.LocalContext.current
+  val feedback = rememberGameFeedback()
+  val snackbarHostState = remember { SnackbarHostState() }
+  val scope = rememberCoroutineScope()
+  val handSavedText = stringResource(R.string.generic_hand_saved)
+  var showExit by remember { mutableStateOf(false) }
+  val inActiveGame = snapshot != null && !state.isFinished
 
   LaunchedEffect(gameType, sessionId) { viewModel.loadForGame(gameType, sessionId) }
 
-  Scaffold(containerColor = Color.Transparent, 
+  // Küt'teki gibi: aktif oyunda geri tuşu çıkış onayı sorar (oyun kayıtlı, devam edilebilir).
+  BackHandler(enabled = inActiveGame) { showExit = true }
+
+  // El kaydı / oyun bitişi geri bildirimi: tüm paneller tek noktadan izlenir.
+  var prevScoredCount by remember { mutableStateOf<Int?>(null) }
+  var prevFinished by remember { mutableStateOf<Boolean?>(null) }
+  val scoredCount = snapshot?.scoredRoundCount
+  LaunchedEffect(snapshot?.sessionId, scoredCount, state.isFinished) {
+    val prevScored = prevScoredCount
+    val wasFinished = prevFinished
+    if (prevScored != null && scoredCount != null && wasFinished != null) {
+      when {
+        state.isFinished && !wasFinished -> feedback.play(GameFeedbackKind.FINISH)
+        scoredCount > prevScored -> {
+          feedback.play(GameFeedbackKind.SAVE)
+          scope.launch { snackbarHostState.showSnackbar(handSavedText) }
+        }
+      }
+    }
+    prevScoredCount = scoredCount
+    prevFinished = state.isFinished
+  }
+
+  Scaffold(containerColor = Color.Transparent,
     modifier = modifier,
+    snackbarHost = { SnackbarHost(snackbarHostState) },
     topBar = {
       TopAppBar(colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent), 
         title = {
@@ -104,7 +148,7 @@ fun GenericGameScreen(
           )
         },
         navigationIcon = {
-          IconButton(onClick = onExitHome) {
+          IconButton(onClick = { if (inActiveGame) showExit = true else onExitHome() }) {
             Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.common_back))
           }
         },
@@ -113,8 +157,10 @@ fun GenericGameScreen(
   ) { innerPadding ->
     when {
       snapshot == null -> {
-        Box(modifier = Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
-          if (!state.loading) {
+        if (state.loading) {
+          BrandLoading(modifier = Modifier.padding(innerPadding))
+        } else {
+          Box(modifier = Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
               Text(stringResource(R.string.history_no_rounds))
               Button(onClick = onExitHome) { Text(stringResource(R.string.generic_home_button)) }
@@ -139,6 +185,26 @@ fun GenericGameScreen(
         )
       }
     }
+  }
+  if (showExit) {
+    AlertDialog(
+      onDismissRequest = { showExit = false },
+      title = { Text(stringResource(R.string.kut_exit_title)) },
+      text = { Text(stringResource(R.string.kut_exit_confirm)) },
+      confirmButton = {
+        Button(
+          onClick = {
+            showExit = false
+            onExitHome()
+          }
+        ) {
+          Text(stringResource(R.string.kut_exit))
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { showExit = false }) { Text(stringResource(R.string.common_cancel)) }
+      },
+    )
   }
 }
 
@@ -457,6 +523,10 @@ private fun PenaltiesSection(
   presets: List<PenaltyPreset>,
 ) {
   val currentRound = snapshot.rounds.lastOrNull { it.roundIndex == roundIndex }
+  val feedback = rememberGameFeedback()
+  var deleteTarget by remember {
+    mutableStateOf<com.kutamerikano.app.core.data.PenaltyEntryEntity?>(null)
+  }
   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     Text(
       stringResource(R.string.generic_penalty_title),
@@ -475,13 +545,16 @@ private fun PenaltiesSection(
             shape = RoundedCornerShape(50),
             color = MaterialTheme.colorScheme.errorContainer,
             modifier =
-              Modifier.clickable {
-                viewModel.addPenalty(player.id, preset.typeKey, preset.label, preset.points)
-              },
+              Modifier.heightIn(min = 48.dp)
+                .semantics { role = Role.Button }
+                .clickable {
+                  feedback.play(GameFeedbackKind.PENALTY)
+                  viewModel.addPenalty(player.id, preset.typeKey, preset.label, preset.points)
+                },
           ) {
             Text(
               "${presetLabel(preset)} (${preset.points})",
-              modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+              modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
               color = MaterialTheme.colorScheme.onErrorContainer,
               style = MaterialTheme.typography.labelLarge,
             )
@@ -501,11 +574,41 @@ private fun PenaltiesSection(
         verticalAlignment = Alignment.CenterVertically,
       ) {
         Text("${owner?.fullName ?: ""}: ${storedPenaltyLabel(penalty.typeKey, penalty.label)} ${penalty.points}")
-        IconButton(onClick = { viewModel.deletePenalty(penalty.id) }) {
+        IconButton(onClick = { deleteTarget = penalty }) {
           Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.common_delete))
         }
       }
     }
+  }
+  deleteTarget?.let { penalty ->
+    AlertDialog(
+      onDismissRequest = { deleteTarget = null },
+      title = { Text(stringResource(R.string.penalty_delete_title)) },
+      text = {
+        Text(
+          stringResource(
+            R.string.penalty_delete_confirm_format,
+            storedPenaltyLabel(penalty.typeKey, penalty.label),
+            penalty.points,
+          )
+        )
+      },
+      confirmButton = {
+        TextButton(
+          onClick = {
+            deleteTarget = null
+            viewModel.deletePenalty(penalty.id)
+          }
+        ) {
+          Text(stringResource(R.string.common_delete), color = MaterialTheme.colorScheme.error)
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { deleteTarget = null }) {
+          Text(stringResource(R.string.common_cancel))
+        }
+      },
+    )
   }
 }
 
@@ -557,14 +660,16 @@ private fun SimpleScorePanel(
               shape = RoundedCornerShape(50),
               color = MaterialTheme.colorScheme.surfaceVariant,
               modifier =
-                Modifier.clickable {
+                Modifier.heightIn(min = 48.dp)
+                  .semantics { role = Role.Button }
+                  .clickable {
                   onTextChange?.invoke(player.id, preset.points.toString())
                   localTexts[player.id] = preset.points.toString()
                 },
             ) {
               Text(
                 "${presetLabel(preset)} (${preset.points})",
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
                 style = MaterialTheme.typography.labelLarge,
               )
             }
@@ -621,14 +726,16 @@ private fun CustomScorePanel(viewModel: GenericGameViewModel, snapshot: GenericS
               shape = RoundedCornerShape(50),
               color = MaterialTheme.colorScheme.surfaceVariant,
               modifier =
-                Modifier.clickable {
+                Modifier.heightIn(min = 48.dp)
+                  .semantics { role = Role.Button }
+                  .clickable {
                   val current = texts[player.id]?.toIntOrNull() ?: 0
                   texts[player.id] = (current + preset.points).toString()
                 },
             ) {
               Text(
                 "${preset.label} (${preset.points})",
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
                 style = MaterialTheme.typography.labelLarge,
               )
             }
@@ -798,11 +905,14 @@ private fun QuickChip(label: String, onClick: () -> Unit) {
   Surface(
     shape = RoundedCornerShape(50),
     color = MaterialTheme.colorScheme.primaryContainer,
-    modifier = Modifier.clickable(onClick = onClick),
+    modifier =
+      Modifier.heightIn(min = 48.dp)
+        .semantics { role = Role.Button }
+        .clickable(onClick = onClick),
   ) {
     Text(
       label,
-      modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+      modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
       style = MaterialTheme.typography.labelLarge,
       fontWeight = FontWeight.SemiBold,
     )
@@ -951,11 +1061,17 @@ private fun KingPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionS
               color =
                 if (isSelected) MaterialTheme.colorScheme.primaryContainer
                 else MaterialTheme.colorScheme.surfaceVariant,
-              modifier = Modifier.clickable { selectedSectionKey = available.key },
+              modifier =
+                Modifier.heightIn(min = 48.dp)
+                  .semantics {
+                    role = Role.RadioButton
+                    this.selected = isSelected
+                  }
+                  .clickable { selectedSectionKey = available.key },
             ) {
               Text(
                 stringResource(kingSectionRes(available.key)),
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                 color =
@@ -1006,6 +1122,7 @@ private fun KingPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionS
             Stepper(
               value = texts[player.id]?.toIntOrNull() ?: 0,
               onChange = { texts[player.id] = it.toString() },
+              label = "${player.fullName} ${stringResource(kingSectionRes(section.key))}",
             )
           }
         }
@@ -1189,11 +1306,17 @@ private fun BatakPanel(viewModel: GenericGameViewModel, snapshot: GenericSession
             color =
               if (value == bid) MaterialTheme.colorScheme.primaryContainer
               else MaterialTheme.colorScheme.surfaceVariant,
-            modifier = Modifier.clickable { bid = value },
+            modifier =
+              Modifier.heightIn(min = 48.dp)
+                .semantics {
+                  role = Role.RadioButton
+                  selected = value == bid
+                }
+                .clickable { bid = value },
           ) {
             Text(
               value.toString(),
-              modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+              modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
               fontWeight = if (value == bid) FontWeight.Bold else FontWeight.Normal,
             )
           }
@@ -1222,9 +1345,11 @@ private fun BatakPanel(viewModel: GenericGameViewModel, snapshot: GenericSession
         ) {
           KutAvatar(player, sizeDp = 36)
           Text(player.fullName, modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
-          Stepper(value = contractsByPlayer[player.id] ?: 7) { value ->
-            contractsByPlayer[player.id] = value.coerceIn(0, 13)
-          }
+          Stepper(
+            value = contractsByPlayer[player.id] ?: 7,
+            onChange = { value -> contractsByPlayer[player.id] = value.coerceIn(0, 13) },
+            label = "${player.fullName} ${stringResource(R.string.batak_contract_title)}",
+          )
         }
       }
       Text(
@@ -1258,7 +1383,11 @@ private fun BatakPanel(viewModel: GenericGameViewModel, snapshot: GenericSession
       ) {
         KutAvatar(player, sizeDp = 36)
         Text(player.fullName, modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
-        Stepper(value = hands[player.id] ?: 0, onChange = { texts[player.id] = it.toString() })
+        Stepper(
+          value = hands[player.id] ?: 0,
+          onChange = { texts[player.id] = it.toString() },
+          label = "${player.fullName} ${stringResource(R.string.batak_hands_title)}",
+        )
       }
     }
     if (totalHands != expected) {
@@ -1594,16 +1723,23 @@ internal fun PlayerChips(
 
 @Composable
 private fun ChipItem(label: String, selected: Boolean, onClick: () -> Unit) {
+  val isSelected = selected
   Surface(
     shape = RoundedCornerShape(50),
     color =
       if (selected) MaterialTheme.colorScheme.primaryContainer
       else MaterialTheme.colorScheme.surfaceVariant,
-    modifier = Modifier.clickable(onClick = onClick),
+    modifier =
+      Modifier.heightIn(min = 48.dp)
+        .semantics {
+          role = Role.RadioButton
+          this.selected = isSelected
+        }
+        .clickable(onClick = onClick),
   ) {
     Text(
       label,
-      modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+      modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
       style = MaterialTheme.typography.labelLarge,
       fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
       color =
@@ -1614,11 +1750,24 @@ private fun ChipItem(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-internal fun Stepper(value: Int, onChange: (Int) -> Unit) {
+internal fun Stepper(value: Int, onChange: (Int) -> Unit, label: String? = null) {
+  val valueLabel = label ?: stringResource(R.string.stepper_value_label)
+  val decreaseDescription = stringResource(R.string.stepper_decrease_format, valueLabel)
+  val increaseDescription = stringResource(R.string.stepper_increase_format, valueLabel)
   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-    IconButton(onClick = { onChange(value - 1) }) { Text("−", style = MaterialTheme.typography.titleLarge) }
+    IconButton(
+      onClick = { onChange(value - 1) },
+      modifier = Modifier.semantics { contentDescription = decreaseDescription },
+    ) {
+      Text("−", style = MaterialTheme.typography.titleLarge)
+    }
     Text(value.toString(), modifier = Modifier.padding(horizontal = 4.dp), fontWeight = FontWeight.Bold)
-    IconButton(onClick = { onChange(value + 1) }) { Text("+", style = MaterialTheme.typography.titleLarge) }
+    IconButton(
+      onClick = { onChange(value + 1) },
+      modifier = Modifier.semantics { contentDescription = increaseDescription },
+    ) {
+      Text("+", style = MaterialTheme.typography.titleLarge)
+    }
   }
 }
 
@@ -1630,7 +1779,7 @@ private fun StepperRow(label: String, value: Int, onChange: (Int) -> Unit) {
     horizontalArrangement = Arrangement.SpaceBetween,
   ) {
     Text(label)
-    Stepper(value, onChange)
+    Stepper(value, onChange, label = label)
   }
 }
 

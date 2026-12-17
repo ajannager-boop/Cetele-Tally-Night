@@ -11,6 +11,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +29,8 @@ import com.kutamerikano.app.core.data.PlayerRepository
 import com.kutamerikano.app.core.data.SettingsRepository
 import com.kutamerikano.app.core.data.ThemeSetting
 import com.kutamerikano.app.ui.design.BrandBackground
+import com.kutamerikano.app.ui.design.FeedbackSettings
+import com.kutamerikano.app.ui.design.LocalFeedbackSettings
 import com.kutamerikano.app.ui.splash.LoadingScreen
 import com.kutamerikano.app.ui.theme.KutAppTheme
 import java.util.Locale
@@ -88,16 +91,21 @@ class MainActivity : ComponentActivity() {
           if (showLoading) {
             LoadingScreen(onFinished = { showLoading = false })
           } else {
-            BrandBackground {
-              MainNavigation(
-              playerRepository = playerRepository,
-              kutGameRepository = kutGameRepository,
-              customSeriesRepository = customSeriesRepository,
-              settingsRepository = settingsRepository,
-              genericGameRepository = genericGameRepository,
-              customGameRepository = customGameRepository,
-                onLanguageApplied = { recreate() },
-              )
+            CompositionLocalProvider(
+              LocalFeedbackSettings provides
+                FeedbackSettings(sound = settings.sound, vibration = settings.vibration)
+            ) {
+              BrandBackground {
+                MainNavigation(
+                  playerRepository = playerRepository,
+                  kutGameRepository = kutGameRepository,
+                  customSeriesRepository = customSeriesRepository,
+                  settingsRepository = settingsRepository,
+                  genericGameRepository = genericGameRepository,
+                  customGameRepository = customGameRepository,
+                  onLanguageApplied = { recreate() },
+                )
+              }
             }
           }
         }

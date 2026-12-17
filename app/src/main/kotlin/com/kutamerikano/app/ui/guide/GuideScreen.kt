@@ -20,7 +20,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kutamerikano.app.R
 import com.kutamerikano.app.core.model.GameType
@@ -107,13 +106,5 @@ fun GuideScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         }
       }
     }
-  }
-}
-
-@androidx.compose.ui.tooling.preview.Preview(name = "Guide dark", widthDp = 390, heightDp = 844, showBackground = true)
-@Composable
-private fun GuidePreview() {
-  com.kutamerikano.app.ui.theme.KutAppTheme(darkTheme = true) {
-    com.kutamerikano.app.ui.design.BrandBackground { GuideScreen(onBack = {}) }
   }
 }

@@ -48,6 +48,9 @@ import com.kutamerikano.app.games.kut.KutEngine
 import com.kutamerikano.app.games.kut.KutMode
 import com.kutamerikano.app.games.kut.KutTask
 import com.kutamerikano.app.ui.design.BrandCard
+import com.kutamerikano.app.ui.design.BrandLoading
+import com.kutamerikano.app.ui.design.GameFeedbackKind
+import com.kutamerikano.app.ui.design.rememberGameFeedback
 
 @Composable
 fun KutGameScreen(
@@ -61,6 +64,8 @@ fun KutGameScreen(
   val state by viewModel.uiState.collectAsStateWithLifecycle()
   var showExit by remember { mutableStateOf(false) }
   var showPenaltyDialog by remember { mutableStateOf(false) }
+  var deletePenaltyTarget by remember { mutableStateOf<KutPenaltyUi?>(null) }
+  val feedback = rememberGameFeedback()
 
   BackHandler { showExit = true }
 
@@ -75,15 +80,19 @@ fun KutGameScreen(
 
   if (!state.started) {
     Scaffold(containerColor = Color.Transparent, modifier = modifier) { innerPadding ->
-      Box(
-        modifier = Modifier.fillMaxSize().padding(innerPadding),
-        contentAlignment = Alignment.Center,
-      ) {
-        Text(
-          stringResource(R.string.kut_task_not_selected),
-          style = MaterialTheme.typography.bodyLarge,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+      if (state.loading) {
+        BrandLoading(modifier = Modifier.padding(innerPadding))
+      } else {
+        Box(
+          modifier = Modifier.fillMaxSize().padding(innerPadding),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(
+            stringResource(R.string.kut_task_not_selected),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
       }
     }
     return
@@ -210,7 +219,9 @@ fun KutGameScreen(
           total = state.totalFor(player.id),
           isLeader = player.id in leaders,
           penalties = state.penaltiesFor(player.id),
-          onDeletePenalty = { viewModel.deletePenalty(it) },
+          onDeletePenalty = { penaltyId ->
+            deletePenaltyTarget = state.penalties.firstOrNull { it.id == penaltyId }
+          },
         )
       }
     }
@@ -237,6 +248,43 @@ fun KutGameScreen(
     )
   }
 
+  deletePenaltyTarget?.let { penalty ->
+    val penaltyLabel =
+      if (penalty.typeKey == KutEngine.ISLER_PENALTY_TYPE_KEY) {
+        stringResource(R.string.kut_penalty_isler)
+      } else {
+        penalty.label
+      }
+    AlertDialog(
+      onDismissRequest = { deletePenaltyTarget = null },
+      title = { Text(stringResource(R.string.penalty_delete_title)) },
+      text = {
+        Text(
+          stringResource(
+            R.string.penalty_delete_confirm_format,
+            penaltyLabel,
+            penalty.points,
+          )
+        )
+      },
+      confirmButton = {
+        TextButton(
+          onClick = {
+            deletePenaltyTarget = null
+            viewModel.deletePenalty(penalty.id)
+          }
+        ) {
+          Text(stringResource(R.string.common_delete), color = MaterialTheme.colorScheme.error)
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { deletePenaltyTarget = null }) {
+          Text(stringResource(R.string.common_cancel))
+        }
+      },
+    )
+  }
+
   if (showPenaltyDialog) {
     AlertDialog(
       onDismissRequest = { showPenaltyDialog = false },
@@ -259,6 +307,7 @@ fun KutGameScreen(
             ) {
               TextButton(
                 onClick = {
+                  feedback.play(GameFeedbackKind.PENALTY)
                   viewModel.addIslerPenalty(player.id)
                   showPenaltyDialog = false
                 },

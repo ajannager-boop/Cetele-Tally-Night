@@ -19,3 +19,6 @@ keystore.properties
 *.jks
 *.keystore
 /keystore/
+
+# Kotlin daemon / yerel derleme durumu
+.kotlin/

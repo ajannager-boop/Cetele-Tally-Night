@@ -1,10 +1,6 @@
 package com.kutamerikano.app
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BarChart
-import androidx.compose.material.icons.rounded.History
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
@@ -43,7 +39,6 @@ import com.kutamerikano.app.ui.kut.KutSeatOrderScreen
 import com.kutamerikano.app.ui.kut.KutSetupOptionsScreen
 import com.kutamerikano.app.ui.kut.KutSetupViewModel
 import com.kutamerikano.app.ui.kut.KutTaskSelectionScreen
-import com.kutamerikano.app.ui.placeholder.PlaceholderScreen
 import com.kutamerikano.app.ui.players.PlayersScreen
 import com.kutamerikano.app.ui.settings.SettingsScreen
 
@@ -64,8 +59,14 @@ fun MainNavigation(
   val genericGameViewModel: GenericGameViewModel =
     viewModel { GenericGameViewModel(playerRepository, genericGameRepository, customGameRepository) }
 
+  /** Aynı ekranı üst üste eklemez (çift dokunma koruması). */
+  fun push(key: NavKey) {
+    if (backStack.lastOrNull() != key) backStack.add(key)
+  }
+
   fun popBack() {
-    backStack.removeLastOrNull()
+    // Kök ekran (Main) asla pop edilmez; boş back stack NavDisplay'i bozar.
+    if (backStack.size > 1) backStack.removeLastOrNull()
   }
 
   fun popToRoot() {
@@ -82,7 +83,7 @@ fun MainNavigation(
 
   NavDisplay(
     backStack = backStack,
-    onBack = { backStack.removeLastOrNull() },
+    onBack = { popBack() },
     entryProvider =
       entryProvider {
         entry<Main> {
@@ -90,18 +91,18 @@ fun MainNavigation(
             repository = playerRepository,
             kutRepository = kutGameRepository,
             genericRepository = genericGameRepository,
-            onNavigate = { key -> backStack.add(key as NavKey) },
+            onNavigate = { key -> push(key as NavKey) },
           )
         }
         entry<Games> {
           GameSelectionScreen(
             onBack = { popBack() },
-            onGuideClick = { backStack.add(Guide) },
-            onKutClick = { backStack.add(KutPlayersSelect) },
+            onGuideClick = { push(Guide) },
+            onKutClick = { push(KutPlayersSelect) },
             onGameClick = { type ->
               when (type) {
-                GameType.CUSTOM -> backStack.add(CustomGames)
-                else -> backStack.add(GenericSetup(type.name))
+                GameType.CUSTOM -> push(CustomGames)
+                else -> push(GenericSetup(type.name))
               }
             },
           )
@@ -110,7 +111,7 @@ fun MainNavigation(
           PlayersScreen(
             repository = playerRepository,
             onBack = { popBack() },
-            onPlayerClick = { playerId -> backStack.add(PlayerProfile(playerId)) },
+            onPlayerClick = { playerId -> push(PlayerProfile(playerId)) },
           )
         }
         entry<PlayerProfile> { key ->
@@ -131,7 +132,7 @@ fun MainNavigation(
           HistoryScreen(
             repository = genericGameRepository,
             onBack = { popBack() },
-            onOpenDetail = { sessionId -> backStack.add(HistoryDetail(sessionId)) },
+            onOpenDetail = { sessionId -> push(HistoryDetail(sessionId)) },
           )
         }
         entry<HistoryDetail> { key ->
@@ -153,7 +154,7 @@ fun MainNavigation(
             backupRepository = genericGameRepository,
             onBack = { popBack() },
             onLanguageApplied = onLanguageApplied,
-            onFeedbackClick = { backStack.add(Feedback) },
+            onFeedbackClick = { push(Feedback) },
           )
         }
         entry<Feedback> {
@@ -164,15 +165,15 @@ fun MainNavigation(
           KutPlayersSelectScreen(
             viewModel = kutSetupViewModel,
             onBack = { popBack() },
-            onContinue = { backStack.add(KutSetupOptions) },
+            onContinue = { push(KutSetupOptions) },
           )
         }
         entry<KutSetupOptions> {
           KutSetupOptionsScreen(
             viewModel = kutSetupViewModel,
             onBack = { popBack() },
-            onContinue = { backStack.add(KutSeatOrder) },
-            onCreateCustom = { backStack.add(KutCustomSeriesCreate) },
+            onContinue = { push(KutSeatOrder) },
+            onCreateCustom = { push(KutCustomSeriesCreate) },
           )
         }
         entry<KutCustomSeriesCreate> {
@@ -186,14 +187,14 @@ fun MainNavigation(
           KutSeatOrderScreen(
             viewModel = kutSetupViewModel,
             onBack = { popBack() },
-            onContinue = { backStack.add(KutFirstSpeaker) },
+            onContinue = { push(KutFirstSpeaker) },
           )
         }
         entry<KutFirstSpeaker> {
           KutFirstSpeakerScreen(
             viewModel = kutSetupViewModel,
             onBack = { popBack() },
-            onContinue = { backStack.add(KutReady) },
+            onContinue = { push(KutReady) },
           )
         }
         entry<KutReady> {
@@ -203,7 +204,7 @@ fun MainNavigation(
             onBack = { popBack() },
             onStarted = {
               popToRoot()
-              backStack.add(KutGame())
+              push(KutGame())
             },
           )
         }
@@ -212,8 +213,8 @@ fun MainNavigation(
             viewModel = kutGameViewModel,
             sessionId = key.sessionId,
             onExitToHome = { popToRoot() },
-            onNavigateToTaskSelection = { backStack.add(KutTaskSelection) },
-            onNavigateToScoreEntry = { backStack.add(KutScoreEntry) },
+            onNavigateToTaskSelection = { push(KutTaskSelection) },
+            onNavigateToScoreEntry = { push(KutScoreEntry) },
           )
         }
         entry<KutTaskSelection> {
@@ -227,7 +228,7 @@ fun MainNavigation(
           KutScoreEntryScreen(
             viewModel = kutGameViewModel,
             onBack = { popBack() },
-            onSaved = { backStack.add(KutResult) },
+            onSaved = { push(KutResult) },
           )
         }
         entry<KutResult> {
@@ -237,7 +238,7 @@ fun MainNavigation(
             onEditScores = { popBack() },
             onNextRound = { popToKutGame() },
             onFinishGame = {
-              kutGameViewModel.finishGame { backStack.add(KutFinish) }
+              kutGameViewModel.finishGame { push(KutFinish) }
             },
           )
         }
@@ -254,7 +255,7 @@ fun MainNavigation(
               kutGameViewModel.resetGameState()
               kutSetupViewModel.prepareRematch(seatIds)
               popToRoot()
-              backStack.add(KutSetupOptions)
+              push(KutSetupOptions)
             },
           )
         }
@@ -268,7 +269,7 @@ fun MainNavigation(
             onBack = { popBack() },
             onStarted = {
               popToRoot()
-              backStack.add(GenericGame(type.name, key.customGameId))
+              push(GenericGame(type.name, key.customGameId))
             },
           )
         }
@@ -288,8 +289,8 @@ fun MainNavigation(
           CustomGamesListScreen(
             repository = customGameRepository,
             onBack = { popBack() },
-            onCreate = { backStack.add(CustomGameCreate) },
-            onPlay = { game -> backStack.add(GenericSetup(GameType.CUSTOM.name, game.id)) },
+            onCreate = { push(CustomGameCreate) },
+            onPlay = { game -> push(GenericSetup(GameType.CUSTOM.name, game.id)) },
           )
         }
         entry<CustomGameCreate> {

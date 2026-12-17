@@ -27,6 +27,7 @@ data class KutPenaltyUi(
 
 data class KutGameUiState(
   val started: Boolean = false,
+  val loading: Boolean = true,
   val sessionId: Long = 0,
   val seriesId: Int = 1,
   val mode: KutMode = KutMode.SELECTABLE,
@@ -81,6 +82,7 @@ class KutGameViewModel(private val repository: KutGameRepository) : ViewModel() 
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
   private var penaltyJob: Job? = null
+  private var startInProgress = false
 
   fun startGame(
     playersSeatOrder: List<Player>,
@@ -94,7 +96,10 @@ class KutGameViewModel(private val repository: KutGameRepository) : ViewModel() 
     customSeriesName: String? = null,
     onStarted: () -> Unit,
   ) {
+    if (startInProgress) return
+    startInProgress = true
     viewModelScope.launch {
+      try {
       val (sessionId, mapping) =
         repository.createGame(
           playersSeatOrder = playersSeatOrder,
@@ -113,6 +118,7 @@ class KutGameViewModel(private val repository: KutGameRepository) : ViewModel() 
       val base =
         KutGameUiState(
           started = true,
+          loading = false,
           sessionId = sessionId,
           seriesId = seriesId,
           mode = mode,
@@ -137,7 +143,10 @@ class KutGameViewModel(private val repository: KutGameRepository) : ViewModel() 
         _uiState.update { it.copy(currentTaskKey = task, roundId = roundId) }
         observePenalties(roundId)
       }
-      onStarted()
+        onStarted()
+      } finally {
+        startInProgress = false
+      }
     }
   }
 
@@ -230,16 +239,26 @@ class KutGameViewModel(private val repository: KutGameRepository) : ViewModel() 
   }
 
   fun restoreLatestActive(onRestored: () -> Unit) {
+    _uiState.update { it.copy(loading = true) }
     viewModelScope.launch {
-      val snapshot = repository.loadLatestActiveSnapshot() ?: return@launch
+      val snapshot = repository.loadLatestActiveSnapshot()
+      if (snapshot == null) {
+        _uiState.update { it.copy(loading = false) }
+        return@launch
+      }
       restoreFromSnapshot(snapshot)
       onRestored()
     }
   }
 
   fun restoreGame(sessionId: Long, onRestored: () -> Unit) {
+    _uiState.update { it.copy(loading = true) }
     viewModelScope.launch {
-      val snapshot = repository.loadSnapshot(sessionId) ?: return@launch
+      val snapshot = repository.loadSnapshot(sessionId)
+      if (snapshot == null) {
+        _uiState.update { it.copy(loading = false) }
+        return@launch
+      }
       restoreFromSnapshot(snapshot)
       onRestored()
     }
@@ -316,6 +335,7 @@ class KutGameViewModel(private val repository: KutGameRepository) : ViewModel() 
     val base =
       KutGameUiState(
         started = true,
+        loading = false,
         sessionId = snapshot.sessionId,
         seriesId = snapshot.seriesId,
         mode = snapshot.mode,

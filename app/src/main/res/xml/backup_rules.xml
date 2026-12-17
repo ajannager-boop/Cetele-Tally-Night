@@ -1,13 +1,20 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample backup rules file; uncomment and customize as necessary.
-   See https://developer.android.com/guide/topics/data/autobackup
-   for details.
-   Note: This file is ignored for devices older than API 31
-   See https://developer.android.com/about/versions/12/backup-restore
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 11 ve öncesi (API < 31) Auto Backup kuralları.
+  Manifest: android:fullBackupContent="@xml/backup_rules"
+
+  Uygulama verisi hassas bilgi içermez (oyuncu adları, oyun skorları, ayarlar);
+  kullanıcının oyun geçmişi yeni cihazda geri gelsin diye yedeklenir.
+  Yedeklenenler:
+    - database/  : Room veritabanı (kutamerikano.db ve WAL/journal dosyaları)
+    - file/datastore/settings.preferences_pb : DataStore ayarları
+    - sharedpref/settings.xml : dil tercihi
+  Yedeklenmeyenler: cache (paylaşım görselleri vb. geçici dosyalar) —
+  include listesinde olmadığı için zaten dahil edilmez.
+  Geri bildirim mesajları cihazda saklanmaz, dolayısıyla yedeğe girmez.
 -->
 <full-backup-content>
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
+    <include domain="database" path="." />
+    <include domain="file" path="datastore/settings.preferences_pb" />
+    <include domain="sharedpref" path="settings.xml" />
 </full-backup-content>

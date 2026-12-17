@@ -10,7 +10,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.rememberCoroutineScope
@@ -56,22 +55,28 @@ import com.kutamerikano.app.ui.genericgame.OptionChips
 import com.kutamerikano.app.ui.genericgame.startOffset
 import com.kutamerikano.app.ui.kut.KutAvatar
 import com.kutamerikano.app.ui.kut.KutTopBar
-import com.kutamerikano.app.ui.placeholder.EmptyState
+import com.kutamerikano.app.ui.design.EmptyState
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
 import com.kutamerikano.app.ui.design.BrandCard
+import com.kutamerikano.app.ui.design.BrandLoading
 import androidx.compose.material.icons.rounded.EmojiEvents
 
 @Composable
-private fun useFinishedGames(repository: GenericGameRepository): List<GenericSessionSnapshot> {
-  var games by remember { mutableStateOf<List<GenericSessionSnapshot>>(emptyList()) }
+private fun useFinishedGames(repository: GenericGameRepository): List<GenericSessionSnapshot>? {
+  var games by remember { mutableStateOf<List<GenericSessionSnapshot>?>(null) }
   LaunchedEffect(repository) { games = repository.loadFinishedSnapshots() }
   return games
 }
 
-private fun formatDate(time: Long?): String =
-  if (time == null) "" else DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, Locale.getDefault()).format(Date(time))
+/** Uygulama dili (MainActivity locale'i uygular); sistem dili değil. */
+@Composable
+private fun appLocale(): Locale =
+  androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+
+private fun formatDate(time: Long?, locale: Locale): String =
+  if (time == null) "" else DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, locale).format(Date(time))
 
 @Composable
 fun HistoryScreen(
@@ -80,8 +85,10 @@ fun HistoryScreen(
   onOpenDetail: (Long) -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val games = useFinishedGames(repository)
+  val loadedGames = useFinishedGames(repository)
+  val locale = appLocale()
   var filter by remember { mutableStateOf<String?>(null) }
+  val games = loadedGames.orEmpty()
   val typesPresent = games.map { it.gameType }.distinct()
   val filtered = if (filter == null) games else games.filter { it.gameType.name == filter }
 
@@ -89,7 +96,9 @@ fun HistoryScreen(
     modifier = modifier,
     topBar = { KutTopBar(title = stringResource(R.string.history_title), onBack = onBack) },
   ) { innerPadding ->
-    if (games.isEmpty()) {
+    if (loadedGames == null) {
+      BrandLoading(modifier = Modifier.padding(innerPadding))
+    } else if (games.isEmpty()) {
       androidx.compose.foundation.layout.Box(
         modifier = Modifier.fillMaxSize().padding(innerPadding),
         contentAlignment = Alignment.Center,
@@ -146,7 +155,7 @@ fun HistoryScreen(
               Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
               Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text(formatDate(game.finishedAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(formatDate(game.finishedAt, locale), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
               }
               Text(
                 game.playersSeatOrder.joinToString(", ") { it.fullName },
@@ -189,10 +198,13 @@ fun HistoryDetailScreen(
   var snapshot by remember(sessionId) { mutableStateOf<GenericSessionSnapshot?>(null) }
   var auditLogs by remember(sessionId) { mutableStateOf<List<com.kutamerikano.app.core.data.AuditLogEntity>>(emptyList()) }
   var refreshKey by remember(sessionId) { mutableStateOf(0) }
+  var loaded by remember(sessionId) { mutableStateOf(false) }
   LaunchedEffect(sessionId, refreshKey) {
     snapshot = repository.loadSnapshot(sessionId)
     auditLogs = repository.getAuditLogs(sessionId)
+    loaded = true
   }
+  val locale = appLocale()
   var editingRound by remember { mutableStateOf<com.kutamerikano.app.core.data.GenericRoundInfo?>(null) }
   val editTexts = remember { androidx.compose.runtime.mutableStateMapOf<Long, String>() }
   val scope = rememberCoroutineScope()
@@ -203,11 +215,15 @@ fun HistoryDetailScreen(
     topBar = { KutTopBar(title = stringResource(R.string.history_detail_title), onBack = onBack) },
   ) { innerPadding ->
     if (game == null) {
-      androidx.compose.foundation.layout.Box(
-        modifier = Modifier.fillMaxSize().padding(innerPadding),
-        contentAlignment = Alignment.Center,
-      ) {
-        Text(stringResource(R.string.history_no_rounds))
+      if (!loaded) {
+        BrandLoading(modifier = Modifier.padding(innerPadding))
+      } else {
+        androidx.compose.foundation.layout.Box(
+          modifier = Modifier.fillMaxSize().padding(innerPadding),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(stringResource(R.string.history_no_rounds))
+        }
       }
     } else {
       val totals = game.totalsByPlayerId
@@ -228,7 +244,7 @@ fun HistoryDetailScreen(
                   stringResource(game.gameType.titleRes)
                 }
               Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-              Text(formatDate(game.finishedAt), color = MaterialTheme.colorScheme.onSurfaceVariant)
+              Text(formatDate(game.finishedAt, locale), color = MaterialTheme.colorScheme.onSurfaceVariant)
               if (game.gameType == GameType.KING) {
                 val balanced = totals.values.sum() == 0
                 Text(
@@ -320,7 +336,7 @@ fun HistoryDetailScreen(
                   Text(
                     stringResource(
                       R.string.history_audit_format,
-                      formatDate(log.createdAt),
+                      formatDate(log.createdAt, locale),
                       log.roundIndex,
                       playerName,
                       log.oldPoints,
@@ -464,13 +480,17 @@ fun StatisticsScreen(
   onBack: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val games = useFinishedGames(repository)
+  val loadedGames = useFinishedGames(repository)
+  val locale = appLocale()
+  val games = loadedGames.orEmpty()
 
-  Scaffold(containerColor = Color.Transparent, 
+  Scaffold(containerColor = Color.Transparent,
     modifier = modifier,
     topBar = { KutTopBar(title = stringResource(R.string.statistics_title), onBack = onBack) },
   ) { innerPadding ->
-    if (games.isEmpty()) {
+    if (loadedGames == null) {
+      BrandLoading(modifier = Modifier.padding(innerPadding))
+    } else if (games.isEmpty()) {
       androidx.compose.foundation.layout.Box(
         modifier = Modifier.fillMaxSize().padding(innerPadding),
         contentAlignment = Alignment.Center,
@@ -520,7 +540,7 @@ fun StatisticsScreen(
               }
               Text(stringResource(R.string.stats_played_format, stat.played))
               Text(stringResource(R.string.stats_wins_format, stat.wins))
-              Text(stringResource(R.string.stats_avg_format, String.format(Locale.US, "%.1f", stat.average)))
+              Text(stringResource(R.string.stats_avg_format, String.format(locale, "%.1f", stat.average)))
               Text(stringResource(R.string.stats_minmax_format, stat.best, stat.worst))
             }
           }

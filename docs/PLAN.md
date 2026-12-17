@@ -1,6 +1,7 @@
 # Küt / Amerikano ve Tüm Oyun Serisi — Ürün ve Teknik Plan
 
-> Durum: Plan aşaması (kod henüz yazılmadı)
+> Durum: Uygulama geliştirildi; geliştirme ve yayın hazırlığı sürüyor (Aralık 2026).
+> Bu belge tarihsel ürün/teknik plandır; güncel durum için README.md'ye bakın.
 > Teknoloji kararı: Native Android — Kotlin + Jetpack Compose (Android Studio şablonu ile birebir)
 > Sürümler (kurulu Studio 2026.2.2 şablonundan): AGP 9.0.1, Gradle 9.1.0, Kotlin 2.3.20,
 > Compose BOM 2026.03.01, compileSdk/targetSdk 37, minSdk 24

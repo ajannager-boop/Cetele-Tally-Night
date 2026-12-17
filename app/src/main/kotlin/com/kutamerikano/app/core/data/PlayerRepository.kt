@@ -9,6 +9,7 @@ data class Player(
   val firstName: String,
   val lastName: String = "",
   val colorIndex: Int = 0,
+  val archived: Boolean = false,
 ) {
   val fullName: String get() = listOf(firstName, lastName).filter { it.isNotBlank() }.joinToString(" ")
   val initials: String
@@ -47,15 +48,23 @@ class PlayerRepository(private val dao: PlayerDao) {
     )
   }
 
+  /**
+   * Oyuncuyu arşivler (soft-delete): listelerden ve kurulum seçimlerinden
+   * kalkar ama geçmiş oyunları/istatistikleri/profili korunur. Aynı isimle
+   * yeni oyuncu eklenebilir.
+   */
   suspend fun deletePlayer(player: Player) {
-    dao.getById(player.id)?.let { dao.delete(it) }
+    dao.getById(player.id)?.let { dao.update(it.copy(archived = true)) }
   }
 
   suspend fun isDuplicate(firstName: String, lastName: String, excludeId: Long? = null): Boolean {
     val key = normalizedNameKey(firstName, lastName)
     if (key.isEmpty()) return false
+    // Arşivli oyuncu mükerrer sayılmaz; aynı isimle yenisi eklenebilir.
     return dao.getAllOnce().any { existing ->
-      existing.id != excludeId && normalizedNameKey(existing.firstName, existing.lastName) == key
+      !existing.archived &&
+        existing.id != excludeId &&
+        normalizedNameKey(existing.firstName, existing.lastName) == key
     }
   }
 
@@ -70,4 +79,10 @@ class PlayerRepository(private val dao: PlayerDao) {
 }
 
 private fun PlayerEntity.toDomain(): Player =
-  Player(id = id, firstName = firstName, lastName = lastName, colorIndex = colorIndex)
+  Player(
+    id = id,
+    firstName = firstName,
+    lastName = lastName,
+    colorIndex = colorIndex,
+    archived = archived,
+  )

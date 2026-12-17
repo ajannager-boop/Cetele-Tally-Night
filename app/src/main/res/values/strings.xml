@@ -42,8 +42,9 @@
     <string name="field_last_name">Soyad (isteğe bağlı)</string>
     <string name="player_name_required">Ad zorunludur</string>
     <string name="player_duplicate">Bu oyuncu zaten kayıtlı</string>
-    <string name="player_delete_title">%1$s silinsin mi?</string>
-    <string name="player_delete_confirm">Bu oyuncu kalıcı olarak silinecek.</string>
+    <string name="player_delete_title">%1$s kaldırılsın mı?</string>
+    <string name="player_delete_confirm">Oyuncu listeden kaldırılacak; geçmiş oyunları ve istatistikleri korunacak. Aynı isimle yeni oyuncu ekleyebilirsiniz.</string>
+    <string name="player_remove_action">Kaldır</string>
 
     <string name="games_title">Yeni Oyun</string>
     <string name="games_subtitle">Oynamak istediğiniz oyunu seçin</string>
@@ -425,6 +426,7 @@
     <string name="feedback_error">Mesaj gönderilemedi. Bağlantınızı kontrol edip tekrar deneyin.</string>
     <string name="feedback_send_via_email">E-posta ile gönder</string>
     <string name="feedback_retry">Tekrar dene</string>
+    <string name="feedback_privacy_note">Gizlilik: Gönder\'e dokunduğunuzda adınız (yazdıysanız), mesajınız ve cihaz bilgisi (uygulama sürümü, Android sürümü, cihaz modeli, dil) bize iletilir. Oyun verileriniz cihazınızda kalır, gönderilmez.</string>
     <string name="common_undo">Geri Al</string>
     <string name="undo_confirm_message">Son kaydedilen el silinecek. Emin misiniz?</string>
     <string name="generic_leader_gap_format">Lider: %1$s · Fark: %2$s</string>
@@ -499,6 +501,7 @@
     <string name="backup_import_done">Yedek geri yüklendi.</string>
     <string name="backup_import_confirm">Mevcut veriler silinip yedek yüklenecek. Emin misiniz?</string>
     <string name="backup_error">İşlem başarısız oldu.</string>
+    <string name="backup_too_large">Dosya çok büyük (en fazla 10 MB).</string>
     <string name="history_edit_title">Eli Düzenle</string>
     <string name="history_audit_title">Değişiklik Geçmişi</string>
     <string name="history_audit_format">%1$s · El %2$d · %3$s: %4$d → %5$d</string>
@@ -523,4 +526,13 @@
     <string name="generic_score_chart_title">Skor Grafiği</string>
     <string name="batak_teams_partner_hint">Takım partnerin: %1$s (elim toplamı takıma göre hesaplanır)</string>
     <string name="batak_koz_soz_note">Her oyuncu kendi sözünü söyler; tutarsa 10×söz + fazla el, tutmazsa −10×söz yazar.</string>
+    <string name="share_column_player">OYUNCU</string>
+    <string name="share_column_score">PUAN</string>
+    <string name="share_winner_format">Kazanan: %1$s</string>
+    <string name="share_footer">Çetele · Skor Defteri</string>
+    <string name="penalty_delete_title">Ceza silinsin mi?</string>
+    <string name="penalty_delete_confirm_format">%1$s cezası (%2$d puan) silinecek.</string>
+    <string name="stepper_increase_format">%1$s artır</string>
+    <string name="stepper_decrease_format">%1$s azalt</string>
+    <string name="stepper_value_label">Değer</string>
 </resources>

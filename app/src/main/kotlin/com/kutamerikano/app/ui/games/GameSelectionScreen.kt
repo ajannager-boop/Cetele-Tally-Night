@@ -214,16 +214,3 @@ private fun GameCard(game: GameType, onClick: () -> Unit) {
     }
   }
 }
-
-@androidx.compose.ui.tooling.preview.Preview(
-  name = "Games dark",
-  widthDp = 390,
-  heightDp = 844,
-  showBackground = true,
-)
-@Composable
-private fun GameSelectionPreview() {
-  com.kutamerikano.app.ui.theme.KutAppTheme(darkTheme = true) {
-    GameSelectionScreen(onBack = {})
-  }
-}

@@ -1,0 +1,36 @@
+name: Android CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Test, lint ve release derlemesi
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Kaynak kodu al
+        uses: actions/checkout@v7
+
+      - name: JDK 21 kur (Temurin)
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      # Gradle User Home önbelleği + wrapper doğrulaması
+      - name: Gradle kurulumu ve önbellek
+        uses: gradle/actions/setup-gradle@v6
+
+      # Release CI'da imzasız derlenir (keystore repoda yok);
+      # -PallowUnsignedRelease=true imza guard'ının bilinçli kaçışıdır.
+      - name: Birim testleri, lint ve release derlemesi
+        run: ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease -PallowUnsignedRelease=true

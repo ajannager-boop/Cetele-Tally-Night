@@ -1,5 +1,6 @@
 package com.kutamerikano.app.core.data
 
+import androidx.room.withTransaction
 import com.kutamerikano.app.core.model.GameType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -91,11 +92,13 @@ class GenericGameRepository(private val db: AppDatabase) {
 
   /** Yarım oyunu kalıcı olarak siler (oturum + turlar + skorlar + cezalar). */
   suspend fun deleteSession(sessionId: Long) {
-    db.penaltyEntryDao().deleteBySession(sessionId)
-    scoreDao.deleteBySession(sessionId)
-    roundDao.deleteBySession(sessionId)
-    sessionDao.deletePlayersBySession(sessionId)
-    sessionDao.deleteById(sessionId)
+    db.withTransaction {
+      db.penaltyEntryDao().deleteBySession(sessionId)
+      scoreDao.deleteBySession(sessionId)
+      roundDao.deleteBySession(sessionId)
+      sessionDao.deletePlayersBySession(sessionId)
+      sessionDao.deleteById(sessionId)
+    }
   }
 
   fun observeFinished(): Flow<List<GameSessionEntity>> = sessionDao.observeFinished()
@@ -104,23 +107,24 @@ class GenericGameRepository(private val db: AppDatabase) {
     gameType: GameType,
     playersSeatOrder: List<Player>,
     config: Map<String, String>,
-  ): Pair<Long, Map<Long, Long>> {
-    val sessionId =
-      sessionDao.insert(
-        GameSessionEntity(
-          gameType = gameType.name,
-          configJson = KutGameRepository.encodeMeta(config),
-          status = "ACTIVE",
+  ): Pair<Long, Map<Long, Long>> =
+    db.withTransaction {
+      val sessionId =
+        sessionDao.insert(
+          GameSessionEntity(
+            gameType = gameType.name,
+            configJson = KutGameRepository.encodeMeta(config),
+            status = "ACTIVE",
+          )
         )
-      )
-    val entities =
-      playersSeatOrder.mapIndexed { index, player ->
-        SessionPlayerEntity(sessionId = sessionId, playerId = player.id, seatOrder = index)
-      }
-    val ids = sessionDao.insertPlayers(entities)
-    val mapping = playersSeatOrder.map { it.id }.zip(ids).toMap()
-    return sessionId to mapping
-  }
+      val entities =
+        playersSeatOrder.mapIndexed { index, player ->
+          SessionPlayerEntity(sessionId = sessionId, playerId = player.id, seatOrder = index)
+        }
+      val ids = sessionDao.insertPlayers(entities)
+      val mapping = playersSeatOrder.map { it.id }.zip(ids).toMap()
+      sessionId to mapping
+    }
 
   suspend fun createRound(
     sessionId: Long,
@@ -158,29 +162,30 @@ class GenericGameRepository(private val db: AppDatabase) {
     playersSeatOrder: List<Player>,
     newScoresByPlayerId: Map<Long, Int>,
   ) {
-    val oldEntries = scoreDao.getByRound(roundId)
-    val oldBySessionPlayerId = oldEntries.associate { it.sessionPlayerId to it.points }
-    val reverseMapping = sessionPlayerIdByPlayerId.entries.associate { it.value to it.key }
-    newScoresByPlayerId.forEach { (playerId, newPoints) ->
-      val sessionPlayerId = sessionPlayerIdByPlayerId[playerId] ?: return@forEach
-      scoreDao.deleteByRoundAndPlayer(roundId, sessionPlayerId)
-      scoreDao.insert(
-        ScoreEntryEntity(roundId = roundId, sessionPlayerId = sessionPlayerId, points = newPoints)
-      )
-      val oldPoints = oldBySessionPlayerId[sessionPlayerId] ?: 0
-      if (oldPoints != newPoints) {
-        auditLogDao.insert(
-          AuditLogEntity(
-            sessionId = sessionId,
-            roundIndex = roundIndex,
-            playerId = playerId,
-            field = "score",
-            oldPoints = oldPoints,
-            newPoints = newPoints,
-          )
+    // Skor güncellemeleri + audit kayıtları atomik: yarıda kesilirse el eski hâlinde kalır.
+    db.withTransaction {
+      val oldEntries = scoreDao.getByRound(roundId)
+      val oldBySessionPlayerId = oldEntries.associate { it.sessionPlayerId to it.points }
+      newScoresByPlayerId.forEach { (playerId, newPoints) ->
+        val sessionPlayerId = sessionPlayerIdByPlayerId[playerId] ?: return@forEach
+        scoreDao.deleteByRoundAndPlayer(roundId, sessionPlayerId)
+        scoreDao.insert(
+          ScoreEntryEntity(roundId = roundId, sessionPlayerId = sessionPlayerId, points = newPoints)
         )
+        val oldPoints = oldBySessionPlayerId[sessionPlayerId] ?: 0
+        if (oldPoints != newPoints) {
+          auditLogDao.insert(
+            AuditLogEntity(
+              sessionId = sessionId,
+              roundIndex = roundIndex,
+              playerId = playerId,
+              field = "score",
+              oldPoints = oldPoints,
+              newPoints = newPoints,
+            )
+          )
+        }
       }
-      reverseMapping[sessionPlayerId]
     }
   }
 
@@ -189,12 +194,14 @@ class GenericGameRepository(private val db: AppDatabase) {
     sessionPlayerIdByPlayerId: Map<Long, Long>,
     scoresByPlayerId: Map<Long, Int>,
   ) {
-    scoresByPlayerId.forEach { (playerId, points) ->
-      val sessionPlayerId = sessionPlayerIdByPlayerId[playerId] ?: return@forEach
-      scoreDao.deleteByRoundAndPlayer(roundId, sessionPlayerId)
-      scoreDao.insert(
-        ScoreEntryEntity(roundId = roundId, sessionPlayerId = sessionPlayerId, points = points)
-      )
+    db.withTransaction {
+      scoresByPlayerId.forEach { (playerId, points) ->
+        val sessionPlayerId = sessionPlayerIdByPlayerId[playerId] ?: return@forEach
+        scoreDao.deleteByRoundAndPlayer(roundId, sessionPlayerId)
+        scoreDao.insert(
+          ScoreEntryEntity(roundId = roundId, sessionPlayerId = sessionPlayerId, points = points)
+        )
+      }
     }
   }
 
@@ -222,9 +229,11 @@ class GenericGameRepository(private val db: AppDatabase) {
 
   /** Turu; skorları ve cezalarıyla birlikte siler (geri al / el düzenleme altyapısı). */
   suspend fun deleteRound(roundId: Long) {
-    penaltyDao.deleteByRound(roundId)
-    scoreDao.deleteByRound(roundId)
-    roundDao.deleteById(roundId)
+    db.withTransaction {
+      penaltyDao.deleteByRound(roundId)
+      scoreDao.deleteByRound(roundId)
+      roundDao.deleteById(roundId)
+    }
   }
 
   fun observePenalties(roundId: Long): Flow<List<PenaltyEntryEntity>> =
@@ -291,4 +300,4 @@ class GenericGameRepository(private val db: AppDatabase) {
 }
 
 private fun PlayerEntity.toDomain(): Player =
-  Player(id = id, firstName = firstName, lastName = lastName, colorIndex = colorIndex)
+  Player(id = id, firstName = firstName, lastName = lastName, colorIndex = colorIndex, archived = archived)

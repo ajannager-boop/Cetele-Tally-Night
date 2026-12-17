@@ -14,6 +14,32 @@ val keystoreProperties =
   }
 val hasSigningConfig = keystoreProperties.getProperty("storeFile") != null
 
+// Release imza guard'ı: keystore yokken release sessizce imzasız çıkmasın.
+// Debug build'leri etkilemez. CI/test için kaçış: -PallowUnsignedRelease=true
+val allowUnsignedRelease =
+  providers.gradleProperty("allowUnsignedRelease").map { it.equals("true", ignoreCase = true) }.orElse(false).get()
+if (!hasSigningConfig && !allowUnsignedRelease) {
+  val unsignedReleaseMessage =
+    "Release build imzalanamıyor: keystore.properties bulunamadı veya storeFile eksik. " +
+      "Yayın için proje köküne keystore.properties koyun " +
+      "(storeFile, storePassword, keyAlias, keyPassword). " +
+      "Yalnızca CI/test amaçlı imzasız release derlemek için -PallowUnsignedRelease=true ekleyin; " +
+      "imzasız APK/AAB yayınlanamaz ve cihaza kurulamaz."
+  val requestedTasks = gradle.startParameter.taskNames.map { it.substringAfterLast(':').lowercase() }
+  val releasePackagingRequested =
+    requestedTasks.any { name ->
+      name in setOf("assemble", "bundle", "build") ||
+        Regex("^(assemble|bundle|package|sign).*release.*$").matches(name)
+    }
+  if (releasePackagingRequested) throw GradleException(unsignedReleaseMessage)
+  // Kısaltılmış task adları (örn. aR) için task graph üzerinden de yakala.
+  gradle.taskGraph.whenReady {
+    val packagingTasks =
+      setOf("assembleRelease", "bundleRelease", "packageRelease", "packageReleaseBundle", "signReleaseBundle")
+    if (allTasks.any { it.name in packagingTasks }) throw GradleException(unsignedReleaseMessage)
+  }
+}
+
 android {
   namespace = "com.kutamerikano.app"
   compileSdk = 37
@@ -66,6 +92,11 @@ kotlin {
   jvmToolchain(17)
 }
 
+// Room şema geçmişi repoda tutulur (migration testleri/inceleme için).
+ksp {
+  arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 dependencies {
   val composeBom = platform(libs.androidx.compose.bom)
   implementation(composeBom)
@@ -82,10 +113,10 @@ dependencies {
 
   // Compose
   implementation(libs.androidx.compose.ui)
-  implementation(libs.androidx.compose.ui.tooling.preview)
   implementation(libs.androidx.compose.material3)
-  // Tooling
+  // Tooling (yalnızca debug; @Preview'lar src/debug altında)
   debugImplementation(libs.androidx.compose.ui.tooling)
+  debugImplementation(libs.androidx.compose.ui.tooling.preview)
   // Instrumented tests
   androidTestImplementation(libs.androidx.compose.ui.test.junit4)
   debugImplementation(libs.androidx.compose.ui.test.manifest)

@@ -31,6 +31,8 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -149,6 +151,19 @@ fun CustomGamesListScreen(
 
 private data class PresetRow(var label: String = "", var value: String = "")
 
+/** Preset satırlarını rotation/process ölümünde korur: [etiket, değer, etiket, değer...] */
+private val presetRowListSaver =
+  listSaver<MutableList<PresetRow>, String>(
+    save = { rows -> rows.flatMap { listOf(it.label, it.value) } },
+    restore = { flat ->
+      flat
+        .chunked(2)
+        .map { PresetRow(it[0], it.getOrElse(1) { "" }) }
+        .toMutableList()
+        .let { rows -> mutableStateListOf<PresetRow>().apply { addAll(rows) } }
+    },
+  )
+
 @Composable
 fun CustomGameCreateScreen(
   repository: CustomGameRepository,
@@ -156,16 +171,17 @@ fun CustomGameCreateScreen(
   onSaved: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  var name by remember { mutableStateOf("") }
-  var nameError by remember { mutableStateOf(false) }
-  var minP by remember { mutableStateOf(2) }
-  var maxP by remember { mutableStateOf(4) }
-  var winnerHigh by remember { mutableStateOf(true) }
-  var endMode by remember { mutableStateOf("target") }
-  var endValue by remember { mutableStateOf("101") }
-  var start by remember { mutableStateOf("0") }
-  val quickRows = remember { mutableStateListOf(PresetRow()) }
-  val penaltyRows = remember { mutableStateListOf(PresetRow()) }
+  var name by rememberSaveable { mutableStateOf("") }
+  var nameError by rememberSaveable { mutableStateOf(false) }
+  var minP by rememberSaveable { mutableStateOf(2) }
+  var maxP by rememberSaveable { mutableStateOf(4) }
+  var winnerHigh by rememberSaveable { mutableStateOf(true) }
+  var endMode by rememberSaveable { mutableStateOf("target") }
+  var endValue by rememberSaveable { mutableStateOf("101") }
+  var start by rememberSaveable { mutableStateOf("0") }
+  val quickRows = rememberSaveable(saver = presetRowListSaver) { mutableStateListOf(PresetRow()) }
+  val penaltyRows =
+    rememberSaveable(saver = presetRowListSaver) { mutableStateListOf(PresetRow()) }
   var saving by remember { mutableStateOf(false) }
   val scope = rememberCoroutineScope()
 
@@ -334,7 +350,7 @@ private fun StepperRow2(label: String, value: Int, onChange: (Int) -> Unit) {
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Text(label)
-    Stepper(value, onChange)
+    Stepper(value, onChange, label = label)
   }
 }
 

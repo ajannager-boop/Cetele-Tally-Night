@@ -35,7 +35,7 @@ data class GenericSetupUiState(
 
 data class GenericGameUiState(
   val snapshot: GenericSessionSnapshot? = null,
-  val loading: Boolean = false,
+  val loading: Boolean = true,
   val currentRoundId: Long? = null,
   val finished: Boolean = false,
   val kingMade: Boolean = false,
@@ -61,6 +61,8 @@ class GenericGameViewModel(
 
   private val rawSetup = MutableStateFlow(GenericSetupUiState())
   private val gameState = MutableStateFlow(GenericGameUiState())
+  private var loadJob: kotlinx.coroutines.Job? = null
+  private var startInProgress = false
 
   val setupState: StateFlow<GenericSetupUiState> =
     combine(playerRepository.players, rawSetup) { players, state ->
@@ -125,10 +127,13 @@ class GenericGameViewModel(
   }
 
   fun startGame(onStarted: () -> Unit) {
+    if (startInProgress) return
     val setup = setupState.value
     val type = setup.gameType ?: return
     if (!GameDefinitions.playerCountValid(type, setup.config, setup.selectedPlayers.size)) return
+    startInProgress = true
     viewModelScope.launch {
+      try {
       val config =
         setup.config +
           if (setup.customGameId > 0) mapOf("customGameId" to setup.customGameId.toString())
@@ -137,8 +142,11 @@ class GenericGameViewModel(
         genericRepository.createSession(type, setup.selectedPlayers, config)
       gameState.value = GenericGameUiState(loading = true)
       val snapshot = genericRepository.loadSnapshot(sessionId)
-      gameState.value = GenericGameUiState(snapshot = snapshot)
-      onStarted()
+        gameState.value = GenericGameUiState(snapshot = snapshot, loading = false)
+        onStarted()
+      } finally {
+        startInProgress = false
+      }
     }
   }
 
@@ -148,8 +156,8 @@ class GenericGameViewModel(
     if (current != null && current.gameType == type && current.finishedAt == null) {
       if (sessionId == 0L || current.sessionId == sessionId) return
     }
-    if (gameState.value.loading) return
-    viewModelScope.launch {
+    if (loadJob?.isActive == true) return
+    loadJob = viewModelScope.launch {
       gameState.update { it.copy(loading = true) }
       val snapshot =
         if (sessionId > 0) genericRepository.loadSnapshot(sessionId)
@@ -157,6 +165,7 @@ class GenericGameViewModel(
       gameState.value =
         GenericGameUiState(
           snapshot = snapshot,
+          loading = false,
           finished = snapshot?.finishedAt != null,
         )
     }
@@ -234,11 +243,12 @@ class GenericGameViewModel(
         gameState.value =
           GenericGameUiState(
             snapshot = finishedSnapshot,
+            loading = false,
             finished = true,
             kingMade = wasKingMade,
           )
       } else {
-        gameState.value = GenericGameUiState(snapshot = reloaded)
+        gameState.value = GenericGameUiState(snapshot = reloaded, loading = false)
       }
     }
   }
@@ -248,7 +258,7 @@ class GenericGameViewModel(
     viewModelScope.launch {
       genericRepository.finishGame(snapshot.sessionId)
       val finishedSnapshot = genericRepository.loadSnapshot(snapshot.sessionId)
-      gameState.value = GenericGameUiState(snapshot = finishedSnapshot, finished = true)
+      gameState.value = GenericGameUiState(snapshot = finishedSnapshot, loading = false, finished = true)
     }
   }
 
@@ -273,7 +283,7 @@ class GenericGameViewModel(
           snapshot.config,
         )
       val fresh = genericRepository.loadSnapshot(sessionId)
-      gameState.value = GenericGameUiState(snapshot = fresh)
+      gameState.value = GenericGameUiState(snapshot = fresh, loading = false)
       onDone()
     }
   }
@@ -317,30 +327,13 @@ class GenericGameViewModel(
     val offset = startOffset(type, config)
     val displayTotals = snapshot.totalsByPlayerId.mapValues { (_, v) -> v + offset }
     if (GameDefinitions.targetReached(type, config, displayTotals)) {
-      // Hedef aynı elde birden çok oyuncu/takım tarafından aşıldıysa bir el daha oynanır.
-      return !isTiedAtTarget(type, config, snapshot)
+      // Kazanan konumunda beraberlik varsa bir el daha oynanır.
+      val playerIds = snapshot.playersSeatOrder.map { it.id }
+      return !GameDefinitions.isTiedAtTarget(type, config, playerIds, displayTotals)
     }
     if (type == GameType.OKEY_CLASSIC && config["endMode"] == "race") {
       return displayTotals.values.any { it <= 0 }
     }
     return false
-  }
-
-  private fun isTiedAtTarget(
-    type: GameType,
-    config: Map<String, String>,
-    snapshot: GenericSessionSnapshot,
-  ): Boolean {
-    val target = GameDefinitions.targetPoints(type, config)
-    if (target <= 0) return false
-    val playerIds = snapshot.playersSeatOrder.map { it.id }
-    val values: Collection<Int> =
-      if (GameDefinitions.isTeams(type, config) && playerIds.size == 4) {
-        GameDefinitions.teamTotals(playerIds, snapshot.totalsByPlayerId).values
-      } else {
-        snapshot.totalsByPlayerId.values
-      }
-    val max = values.maxOrNull() ?: return false
-    return max >= target && values.count { it == max } > 1
   }
 }

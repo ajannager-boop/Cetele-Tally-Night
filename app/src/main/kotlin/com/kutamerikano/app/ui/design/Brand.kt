@@ -5,7 +5,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +29,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.kutamerikano.app.R
 import com.kutamerikano.app.core.model.GameType
 import com.kutamerikano.app.ui.theme.BrandCream
 import com.kutamerikano.app.ui.theme.BrandDeepGreen
@@ -352,4 +358,27 @@ fun BrandCard(
     elevation = androidx.compose.material3.CardDefaults.cardElevation(defaultElevation = 0.dp),
     content = content,
   )
+}
+
+/**
+ * Ortak yükleme göstergesi: veri henüz gelmeden "boş" durumu flaşı yerine
+ * gösterilir. Ekranlar null başlangıç durumuyla bunu kullanır.
+ */
+@Composable
+fun BrandLoading(modifier: Modifier = Modifier) {
+  val description = stringResource(R.string.loading_content_description)
+  Box(
+    modifier = modifier.fillMaxSize().semantics { contentDescription = description },
+    contentAlignment = Alignment.Center,
+  ) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+      androidx.compose.material3.CircularProgressIndicator(color = BrandGold)
+      androidx.compose.material3.Text(
+        text = description,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 12.dp),
+      )
+    }
+  }
 }

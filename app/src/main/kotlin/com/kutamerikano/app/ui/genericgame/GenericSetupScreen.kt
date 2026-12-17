@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -43,6 +44,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -72,6 +77,7 @@ fun GenericSetupScreen(
   val count = state.selectedIds.size
   val valid = GameDefinitions.playerCountValid(type, config, count)
   var showAdd by remember { mutableStateOf(false) }
+  var starting by remember { mutableStateOf(false) }
 
   Scaffold(containerColor = Color.Transparent, 
     modifier = modifier,
@@ -93,8 +99,13 @@ fun GenericSetupScreen(
             else MaterialTheme.colorScheme.error,
         )
         Button(
-          onClick = { viewModel.startGame(onStarted) },
-          enabled = valid,
+          onClick = {
+            if (!starting) {
+              starting = true
+              viewModel.startGame(onStarted)
+            }
+          },
+          enabled = valid && !starting,
           modifier = Modifier.fillMaxWidth(),
         ) {
           Text(stringResource(R.string.generic_start_game))
@@ -261,6 +272,7 @@ internal fun OptionChips(
     ) {
       options.forEach { (key, label) ->
         val selected = key == selectedKey
+        val isSelected = selected
         Surface(
           shape = RoundedCornerShape(50),
           color =
@@ -272,11 +284,17 @@ internal fun OptionChips(
               if (selected) com.kutamerikano.app.ui.theme.BrandGold
               else MaterialTheme.colorScheme.outlineVariant,
             ),
-          modifier = Modifier.clickable { onSelect(key) },
+          modifier =
+            Modifier.heightIn(min = 48.dp)
+              .semantics {
+                role = Role.RadioButton
+                this.selected = isSelected
+              }
+              .clickable { onSelect(key) },
         ) {
           Text(
             label,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
             style = MaterialTheme.typography.labelLarge,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
             color =

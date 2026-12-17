@@ -234,7 +234,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HomeHeader(onSettings: () -> Unit) {
+internal fun HomeHeader(onSettings: () -> Unit) {
   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
     Box(
       modifier =
@@ -282,7 +282,7 @@ private fun HomeHeader(onSettings: () -> Unit) {
 }
 
 @Composable
-private fun NewGameHero(onClick: () -> Unit) {
+internal fun NewGameHero(onClick: () -> Unit) {
   Card(
     onClick = onClick,
     modifier = Modifier.fillMaxWidth(),
@@ -377,7 +377,7 @@ private fun SectionTitle(icon: ImageVector, text: String) {
 }
 
 @Composable
-private fun HomeNavCard(
+internal fun HomeNavCard(
   icon: ImageVector,
   accent: Pair<Color, Color>,
   title: String,
@@ -417,7 +417,7 @@ private fun HomeNavCard(
 }
 
 @Composable
-private fun HomeSettingsRow(onClick: () -> Unit) {
+internal fun HomeSettingsRow(onClick: () -> Unit) {
   Card(
     onClick = onClick,
     modifier = Modifier.fillMaxWidth(),
@@ -472,11 +472,12 @@ private fun ActiveGameCard(
     } else {
       stringResource(game.gameType.titleRes)
     }
-  val dateText = remember(game.createdAt) {
+  val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+  val dateText = remember(game.createdAt, locale) {
     java.text.DateFormat.getDateTimeInstance(
       java.text.DateFormat.MEDIUM,
       java.text.DateFormat.SHORT,
-      java.util.Locale.getDefault(),
+      locale,
     ).format(java.util.Date(game.createdAt))
   }
   Card(
@@ -518,64 +519,6 @@ private fun ActiveGameCard(
           contentDescription = stringResource(R.string.common_delete),
           tint = MaterialTheme.colorScheme.error,
         )
-      }
-    }
-  }
-}
-
-@androidx.compose.ui.tooling.preview.Preview(
-  name = "Home dark",
-  widthDp = 390,
-  heightDp = 844,
-  showBackground = true,
-)
-@Composable
-private fun HomePreview() {
-  com.kutamerikano.app.ui.theme.KutAppTheme(darkTheme = true) {
-    BrandBackground {
-      Column(
-        modifier = Modifier.fillMaxSize().padding(start = 20.dp, end = 20.dp, top = 56.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-      ) {
-        HomeHeader(onSettings = {})
-        NewGameHero(onClick = {})
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-          HomeNavCard(
-            modifier = Modifier.weight(1f),
-            icon = Icons.Rounded.Groups,
-            accent = BrandGreen to Color(0xFF12A150),
-            title = "Oyuncular",
-            subtitle = "4 oyuncu kayıtlı",
-            onClick = {},
-          )
-          HomeNavCard(
-            modifier = Modifier.weight(1f),
-            icon = Icons.Rounded.History,
-            accent = BrandTea to BrandTeaLight,
-            title = "Oyun Geçmişi",
-            subtitle = "Tamamlanan oyunlar",
-            onClick = {},
-          )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-          HomeNavCard(
-            modifier = Modifier.weight(1f),
-            icon = Icons.Rounded.Leaderboard,
-            accent = Color(0xFF8F6B14) to BrandGold,
-            title = "İstatistikler",
-            subtitle = "Oyuncu ve oyun istatistikleri",
-            onClick = {},
-          )
-          HomeNavCard(
-            modifier = Modifier.weight(1f),
-            icon = Icons.Rounded.Handyman,
-            accent = Color(0xFF0E5A6E) to Color(0xFF1B9AAA),
-            title = "Araçlar",
-            subtitle = "Zar, yazı-tura, sayaç ve isim kurası",
-            onClick = {},
-          )
-        }
-        HomeSettingsRow(onClick = {})
       }
     }
   }

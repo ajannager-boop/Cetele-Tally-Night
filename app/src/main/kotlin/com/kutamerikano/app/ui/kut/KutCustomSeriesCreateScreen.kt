@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,8 +51,14 @@ fun KutCustomSeriesCreateScreen(
   onSaved: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  var name by remember { mutableStateOf("") }
-  var selectedKeys by remember { mutableStateOf<List<String>>(emptyList()) }
+  var name by rememberSaveable { mutableStateOf("") }
+  // Seçili görevler virgülle birleştirilip saklanır (rotation'da kaybolmaz).
+  var selectedKeysJoined by rememberSaveable { mutableStateOf("") }
+  val selectedKeys: List<String> =
+    if (selectedKeysJoined.isEmpty()) emptyList() else selectedKeysJoined.split(",")
+  fun setSelectedKeys(keys: List<String>) {
+    selectedKeysJoined = keys.joinToString(",")
+  }
   val canSave = name.trim().isNotEmpty() && selectedKeys.isNotEmpty()
 
   Scaffold(containerColor = Color.Transparent, 
@@ -146,7 +153,7 @@ fun KutCustomSeriesCreateScreen(
               style = MaterialTheme.typography.bodyLarge,
               fontWeight = FontWeight.Medium,
             )
-            IconButton(onClick = { selectedKeys = selectedKeys - key }) {
+            IconButton(onClick = { setSelectedKeys(selectedKeys - key) }) {
               Icon(
                 Icons.Rounded.Close,
                 contentDescription = stringResource(R.string.common_delete),
@@ -171,7 +178,9 @@ fun KutCustomSeriesCreateScreen(
           Row(
             modifier =
               Modifier.fillMaxWidth()
-                .clickable(enabled = !alreadySelected) { selectedKeys = selectedKeys + task.key }
+                .clickable(enabled = !alreadySelected) {
+                  setSelectedKeys(selectedKeys + task.key)
+                }
                 .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),

@@ -532,6 +532,7 @@ fun KutReadyScreen(
     )
   val firstSpeakerName =
     state.seatPlayers.firstOrNull { it.id == state.firstSpeakerPlayerId }?.fullName ?: "—"
+  var starting by remember { mutableStateOf(false) }
 
   Scaffold(containerColor = Color.Transparent, 
     modifier = modifier,
@@ -539,6 +540,8 @@ fun KutReadyScreen(
     bottomBar = {
       Button(
         onClick = {
+          if (starting) return@Button
+          starting = true
           val first = state.firstSpeakerPlayerId ?: state.seatPlayers.firstOrNull()?.id ?: 0L
           gameViewModel.startGame(
             playersSeatOrder = state.seatPlayers,
@@ -553,7 +556,7 @@ fun KutReadyScreen(
             onStarted = onStarted,
           )
         },
-        enabled = state.seatPlayers.size >= 2,
+        enabled = state.seatPlayers.size >= 2 && !starting,
         modifier = Modifier.fillMaxWidth().padding(16.dp),
       ) {
         Text(stringResource(R.string.kut_start_game))
