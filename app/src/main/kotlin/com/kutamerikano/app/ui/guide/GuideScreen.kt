@@ -100,10 +100,32 @@ fun GuideScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
               )
             }
             if (expanded == type) {
-              Text(stringResource(guideBodyRes(type)), style = MaterialTheme.typography.bodyMedium)
+              GuideBody(stringResource(guideBodyRes(type)))
             }
           }
         }
+      }
+    }
+  }
+}
+
+/** Renders a guide body: short lines ending with ':' become gold section headings. */
+@Composable
+private fun GuideBody(body: String) {
+  Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    body.split('\n').forEach { line ->
+      val trimmed = line.trim()
+      if (trimmed.isEmpty()) return@forEach
+      val isHeading = trimmed.endsWith(':') && trimmed.length <= 32 && !trimmed.contains('.')
+      if (isHeading) {
+        Text(
+          trimmed.removeSuffix(":"),
+          style = MaterialTheme.typography.titleSmall,
+          color = com.kutamerikano.app.ui.theme.BrandGold,
+          modifier = Modifier.padding(top = 8.dp),
+        )
+      } else {
+        Text(trimmed, style = MaterialTheme.typography.bodyMedium)
       }
     }
   }
