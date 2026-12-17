@@ -2,8 +2,10 @@ package com.kutamerikano.app.ui.guide
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -25,6 +27,9 @@ import com.kutamerikano.app.R
 import com.kutamerikano.app.core.model.GameType
 import com.kutamerikano.app.ui.kut.KutTopBar
 import com.kutamerikano.app.ui.design.BrandCard
+import com.kutamerikano.app.ui.design.AdaptiveGridMaxWidth
+import com.kutamerikano.app.ui.design.adaptiveContent
+import com.kutamerikano.app.ui.design.rememberAdaptiveWindow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -48,6 +53,7 @@ private fun guideBodyRes(type: GameType): Int =
 @Composable
 fun GuideScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
   var expanded by remember { mutableStateOf<GameType?>(null) }
+  val window = rememberAdaptiveWindow()
   val types =
     listOf(
       GameType.KUT,
@@ -63,11 +69,14 @@ fun GuideScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     topBar = { KutTopBar(title = stringResource(R.string.guide_title), onBack = onBack) },
   ) { innerPadding ->
     LazyColumn(
-      modifier = Modifier.fillMaxSize().padding(innerPadding),
+      modifier = Modifier.fillMaxHeight().padding(innerPadding).adaptiveContent(AdaptiveGridMaxWidth),
       contentPadding = PaddingValues(16.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      items(types, key = { it.name }) { type ->
+      items(types.chunked(if (window.isWide) 2 else 1), key = { it.first().name }) { rowTypes ->
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+          rowTypes.forEach { type ->
+            Box(modifier = Modifier.weight(1f)) {
         BrandCard(
           modifier = Modifier.fillMaxWidth().clickable {
             expanded = if (expanded == type) null else type
@@ -102,6 +111,12 @@ fun GuideScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             if (expanded == type) {
               GuideBody(stringResource(guideBodyRes(type)))
             }
+          }
+        }
+            }
+          }
+          if (rowTypes.size == 1 && window.isWide) {
+            androidx.compose.foundation.layout.Spacer(modifier = Modifier.weight(1f))
           }
         }
       }

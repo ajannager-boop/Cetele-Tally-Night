@@ -1,5 +1,7 @@
 package com.kutamerikano.app.ui.genericgame
 
+import com.kutamerikano.app.ui.design.adaptiveContent
+import com.kutamerikano.app.ui.design.dialogMaxWidth
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -8,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -116,7 +119,7 @@ fun GenericSetupScreen(
     },
   ) { innerPadding ->
     LazyColumn(
-      modifier = Modifier.fillMaxSize().padding(innerPadding),
+      modifier = Modifier.fillMaxHeight().padding(innerPadding).adaptiveContent(),
       contentPadding = PaddingValues(16.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -204,6 +207,7 @@ private fun AddPlayerDialog(
   val scope = rememberCoroutineScope()
 
   AlertDialog(
+    modifier = Modifier.dialogMaxWidth(),
     onDismissRequest = onDismiss,
     title = { Text(stringResource(R.string.players_add)) },
     text = {

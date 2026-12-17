@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -56,6 +57,8 @@ import com.kutamerikano.app.games.kut.KutSeries
 import com.kutamerikano.app.games.kut.KutSeriesRegistry
 import com.kutamerikano.app.games.kut.KutTask
 import com.kutamerikano.app.ui.design.BrandCard
+import com.kutamerikano.app.ui.design.dialogMaxWidth
+import com.kutamerikano.app.ui.design.adaptiveContent
 
 // region Setup options (series / mode / penalties)
 
@@ -85,7 +88,7 @@ fun KutSetupOptionsScreen(
     },
   ) { innerPadding ->
     LazyColumn(
-      modifier = Modifier.fillMaxSize().padding(innerPadding),
+      modifier = Modifier.fillMaxHeight().padding(innerPadding).adaptiveContent(),
       contentPadding = PaddingValues(16.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -310,6 +313,7 @@ fun KutSetupOptionsScreen(
         add(KutEngine.FINAL_KEY)
       }
     AlertDialog(
+      modifier = Modifier.dialogMaxWidth(),
       onDismissRequest = { detailsLabel = null },
       title = { Text(stringResource(R.string.kut_series_details_title, label, totalLabel)) },
       text = {
@@ -341,6 +345,7 @@ fun KutSetupOptionsScreen(
 
   deleteCandidate?.let { custom ->
     AlertDialog(
+      modifier = Modifier.dialogMaxWidth(),
       onDismissRequest = { deleteCandidate = null },
       title = { Text(stringResource(R.string.kut_custom_delete_title, custom.name)) },
       text = { Text(stringResource(R.string.kut_custom_delete_confirm)) },
@@ -419,7 +424,7 @@ fun KutSeatOrderScreen(
     },
   ) { innerPadding ->
     LazyColumn(
-      modifier = Modifier.fillMaxSize().padding(innerPadding),
+      modifier = Modifier.fillMaxHeight().padding(innerPadding).adaptiveContent(),
       contentPadding = PaddingValues(16.dp),
       verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -510,7 +515,7 @@ fun KutFirstSpeakerScreen(
     },
   ) { innerPadding ->
     LazyColumn(
-      modifier = Modifier.fillMaxSize().padding(innerPadding),
+      modifier = Modifier.fillMaxHeight().padding(innerPadding).adaptiveContent(),
       contentPadding = PaddingValues(16.dp),
       verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -609,7 +614,7 @@ fun KutReadyScreen(
     },
   ) { innerPadding ->
     LazyColumn(
-      modifier = Modifier.fillMaxSize().padding(innerPadding),
+      modifier = Modifier.fillMaxHeight().padding(innerPadding).adaptiveContent(),
       contentPadding = PaddingValues(16.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

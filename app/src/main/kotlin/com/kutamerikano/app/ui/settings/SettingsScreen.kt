@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -59,6 +60,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.kutamerikano.app.ui.design.BrandCard
+import com.kutamerikano.app.ui.design.dialogMaxWidth
+import com.kutamerikano.app.ui.design.adaptiveContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -189,7 +192,7 @@ fun SettingsScreen(
     },
   ) { innerPadding ->
     LazyColumn(
-      modifier = Modifier.fillMaxSize().padding(innerPadding),
+      modifier = Modifier.fillMaxHeight().padding(innerPadding).adaptiveContent(),
       contentPadding = PaddingValues(16.dp),
       verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -355,6 +358,7 @@ fun SettingsScreen(
     }
     if (pendingImportText != null) {
       AlertDialog(
+        modifier = Modifier.dialogMaxWidth(),
         onDismissRequest = { pendingImportText = null },
         title = { Text(stringResource(R.string.backup_import)) },
         text = { Text(stringResource(R.string.backup_import_confirm)) },

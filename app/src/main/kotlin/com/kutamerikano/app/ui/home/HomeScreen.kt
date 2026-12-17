@@ -11,9 +11,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -71,7 +72,11 @@ import com.kutamerikano.app.core.data.GenericGameRepository
 import com.kutamerikano.app.core.data.KutGameRepository
 import com.kutamerikano.app.core.data.PlayerRepository
 import com.kutamerikano.app.core.model.GameType
+import com.kutamerikano.app.ui.design.AdaptiveGridMaxWidth
+import com.kutamerikano.app.ui.design.dialogMaxWidth
 import com.kutamerikano.app.ui.design.BrandBackground
+import com.kutamerikano.app.ui.design.adaptiveContent
+import com.kutamerikano.app.ui.design.rememberAdaptiveWindow
 import com.kutamerikano.app.ui.design.GameGlyph
 import com.kutamerikano.app.ui.design.GradientBadge
 import com.kutamerikano.app.ui.design.drawTallyMarks
@@ -122,10 +127,11 @@ fun HomeScreen(
   var deleteTarget by remember {
     mutableStateOf<com.kutamerikano.app.core.data.ActiveGameSummary?>(null)
   }
+  val window = rememberAdaptiveWindow()
 
   BrandBackground(modifier = modifier) {
     LazyColumn(
-      modifier = Modifier.fillMaxSize(),
+      modifier = Modifier.fillMaxHeight().adaptiveContent(AdaptiveGridMaxWidth),
       contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 56.dp, bottom = 28.dp),
       verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -139,21 +145,82 @@ fun HomeScreen(
             text = stringResource(R.string.home_active_games),
           )
         }
-        items(activeGames, key = { it.sessionId }) { game ->
-          ActiveGameCard(
-            game = game,
-            onClick = {
-              if (game.gameType == GameType.KUT) {
-                onNavigate(KutGame(game.sessionId))
-              } else {
-                onNavigate(GenericGame(game.gameType.name, sessionId = game.sessionId))
+        if (window.isWide) {
+          items(activeGames.chunked(2), key = { it.first().sessionId }) { rowGames ->
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+              rowGames.forEach { game ->
+                Box(modifier = Modifier.weight(1f)) {
+                  ActiveGameCard(
+                    game = game,
+                    onClick = {
+                      if (game.gameType == GameType.KUT) {
+                        onNavigate(KutGame(game.sessionId))
+                      } else {
+                        onNavigate(GenericGame(game.gameType.name, sessionId = game.sessionId))
+                      }
+                    },
+                    onDelete = { deleteTarget = game },
+                  )
+                }
               }
-            },
-            onDelete = { deleteTarget = game },
-          )
+              if (rowGames.size == 1) Spacer(modifier = Modifier.weight(1f))
+            }
+          }
+        } else {
+          items(activeGames, key = { it.sessionId }) { game ->
+            ActiveGameCard(
+              game = game,
+              onClick = {
+                if (game.gameType == GameType.KUT) {
+                  onNavigate(KutGame(game.sessionId))
+                } else {
+                  onNavigate(GenericGame(game.gameType.name, sessionId = game.sessionId))
+                }
+              },
+              onDelete = { deleteTarget = game },
+            )
+          }
         }
       }
 
+      if (window.isExpanded) {
+        item {
+          Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            HomeNavCard(
+              modifier = Modifier.weight(1f),
+              icon = Icons.Rounded.Groups,
+              accent = BrandGreen to Color(0xFF12A150),
+              title = stringResource(R.string.home_players),
+              subtitle = pluralStringResource(R.plurals.players_registered, playerCount, playerCount),
+              onClick = { onNavigate(Players) },
+            )
+            HomeNavCard(
+              modifier = Modifier.weight(1f),
+              icon = Icons.Rounded.History,
+              accent = BrandTea to BrandTeaLight,
+              title = stringResource(R.string.home_history),
+              subtitle = stringResource(R.string.home_history_sub),
+              onClick = { onNavigate(History) },
+            )
+            HomeNavCard(
+              modifier = Modifier.weight(1f),
+              icon = Icons.Rounded.Leaderboard,
+              accent = Color(0xFF8F6B14) to BrandGold,
+              title = stringResource(R.string.home_statistics),
+              subtitle = stringResource(R.string.home_statistics_sub),
+              onClick = { onNavigate(Statistics) },
+            )
+            HomeNavCard(
+              modifier = Modifier.weight(1f),
+              icon = Icons.Rounded.Handyman,
+              accent = Color(0xFF0E5A6E) to Color(0xFF1B9AAA),
+              title = stringResource(R.string.tools_title),
+              subtitle = stringResource(R.string.tools_subtitle),
+              onClick = { onNavigate(Tools) },
+            )
+          }
+        }
+      } else {
       item {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
           HomeNavCard(
@@ -194,6 +261,7 @@ fun HomeScreen(
           )
         }
       }
+      }
       item {
         HomeSettingsRow(onClick = { onNavigate(Settings) })
       }
@@ -211,6 +279,7 @@ fun HomeScreen(
 
   deleteTarget?.let { target ->
     AlertDialog(
+      modifier = Modifier.dialogMaxWidth(),
       onDismissRequest = { deleteTarget = null },
       title = { Text(stringResource(R.string.active_delete_title)) },
       text = { Text(stringResource(R.string.active_delete_confirm)) },
@@ -357,7 +426,7 @@ internal fun NewGameHero(onClick: () -> Unit) {
         Image(
           painter = painterResource(R.drawable.ic_launcher_foreground),
           contentDescription = null,
-          modifier = Modifier.size(118.dp),
+          modifier = Modifier.size(if (rememberAdaptiveWindow().isWide) 150.dp else 118.dp),
         )
       }
     }
@@ -387,7 +456,7 @@ internal fun HomeNavCard(
 ) {
   Card(
     onClick = onClick,
-    modifier = modifier.height(148.dp),
+    modifier = modifier.heightIn(min = 148.dp),
     shape = RoundedCornerShape(26.dp),
     colors =
       CardDefaults.cardColors(
@@ -397,7 +466,7 @@ internal fun HomeNavCard(
     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
   ) {
     Column(
-      modifier = Modifier.fillMaxSize().padding(16.dp),
+      modifier = Modifier.fillMaxWidth().padding(16.dp),
       verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
       GradientBadge(colors = accent, size = 48.dp) {

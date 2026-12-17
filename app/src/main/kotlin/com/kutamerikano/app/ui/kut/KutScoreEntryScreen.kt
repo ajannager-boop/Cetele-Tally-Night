@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -39,6 +40,7 @@ import com.kutamerikano.app.games.kut.KutEngine
 import com.kutamerikano.app.games.kut.KutSpeakerOutcome
 import com.kutamerikano.app.games.kut.KutTask
 import com.kutamerikano.app.ui.design.BrandCard
+import com.kutamerikano.app.ui.design.adaptiveContent
 import com.kutamerikano.app.ui.design.GameFeedbackKind
 import com.kutamerikano.app.ui.design.rememberGameFeedback
 
@@ -118,7 +120,7 @@ fun KutScoreEntryScreen(
     },
   ) { innerPadding ->
     LazyColumn(
-      modifier = Modifier.fillMaxSize().padding(innerPadding),
+      modifier = Modifier.fillMaxHeight().padding(innerPadding).adaptiveContent(),
       contentPadding = PaddingValues(16.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

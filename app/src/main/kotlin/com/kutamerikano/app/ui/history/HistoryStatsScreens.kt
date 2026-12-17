@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -56,6 +57,8 @@ import com.kutamerikano.app.ui.genericgame.startOffset
 import com.kutamerikano.app.ui.kut.KutAvatar
 import com.kutamerikano.app.ui.kut.KutTopBar
 import com.kutamerikano.app.ui.design.EmptyState
+import com.kutamerikano.app.ui.design.dialogMaxWidth
+import com.kutamerikano.app.ui.design.adaptiveContent
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -100,7 +103,7 @@ fun HistoryScreen(
       BrandLoading(modifier = Modifier.padding(innerPadding))
     } else if (games.isEmpty()) {
       androidx.compose.foundation.layout.Box(
-        modifier = Modifier.fillMaxSize().padding(innerPadding),
+        modifier = Modifier.fillMaxHeight().padding(innerPadding).adaptiveContent(),
         contentAlignment = Alignment.Center,
       ) {
         EmptyState(
@@ -111,7 +114,7 @@ fun HistoryScreen(
       }
     } else {
       LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(innerPadding),
+        modifier = Modifier.fillMaxHeight().padding(innerPadding).adaptiveContent(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
@@ -219,7 +222,7 @@ fun HistoryDetailScreen(
         BrandLoading(modifier = Modifier.padding(innerPadding))
       } else {
         androidx.compose.foundation.layout.Box(
-          modifier = Modifier.fillMaxSize().padding(innerPadding),
+          modifier = Modifier.fillMaxHeight().padding(innerPadding).adaptiveContent(),
           contentAlignment = Alignment.Center,
         ) {
           Text(stringResource(R.string.history_no_rounds))
@@ -230,7 +233,7 @@ fun HistoryDetailScreen(
       val offset = startOffset(game.gameType, game.config)
       val byId = game.playersSeatOrder.associateBy { it.id }
       LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(innerPadding),
+        modifier = Modifier.fillMaxHeight().padding(innerPadding).adaptiveContent(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
@@ -352,6 +355,7 @@ fun HistoryDetailScreen(
       }
       editingRound?.let { round ->
         AlertDialog(
+          modifier = Modifier.dialogMaxWidth(),
           onDismissRequest = { editingRound = null },
           title = { Text(stringResource(R.string.history_edit_title)) },
           text = {
@@ -504,7 +508,7 @@ fun StatisticsScreen(
       BrandLoading(modifier = Modifier.padding(innerPadding))
     } else if (games.isEmpty()) {
       androidx.compose.foundation.layout.Box(
-        modifier = Modifier.fillMaxSize().padding(innerPadding),
+        modifier = Modifier.fillMaxHeight().padding(innerPadding).adaptiveContent(),
         contentAlignment = Alignment.Center,
       ) {
         EmptyState(
@@ -520,7 +524,7 @@ fun StatisticsScreen(
       val playerStats = computePlayerStats(games)
 
       LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(innerPadding),
+        modifier = Modifier.fillMaxHeight().padding(innerPadding).adaptiveContent(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {

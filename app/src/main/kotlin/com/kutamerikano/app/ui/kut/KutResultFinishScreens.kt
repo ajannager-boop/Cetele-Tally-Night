@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -34,6 +35,7 @@ import com.kutamerikano.app.R
 import com.kutamerikano.app.games.kut.KutTask
 import com.kutamerikano.app.util.shareScoreSnapshot
 import com.kutamerikano.app.ui.design.BrandCard
+import com.kutamerikano.app.ui.design.adaptiveContent
 import com.kutamerikano.app.ui.design.GameFeedbackKind
 import com.kutamerikano.app.ui.design.rememberGameFeedback
 
@@ -94,7 +96,7 @@ fun KutResultScreen(
     },
   ) { innerPadding ->
     LazyColumn(
-      modifier = Modifier.fillMaxSize().padding(innerPadding),
+      modifier = Modifier.fillMaxHeight().padding(innerPadding).adaptiveContent(),
       contentPadding = PaddingValues(16.dp),
       verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -208,7 +210,7 @@ fun KutFinishScreen(
 
   Scaffold(containerColor = Color.Transparent, modifier = modifier) { innerPadding ->
     LazyColumn(
-      modifier = Modifier.fillMaxSize().padding(innerPadding),
+      modifier = Modifier.fillMaxHeight().padding(innerPadding).adaptiveContent(),
       contentPadding = PaddingValues(16.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

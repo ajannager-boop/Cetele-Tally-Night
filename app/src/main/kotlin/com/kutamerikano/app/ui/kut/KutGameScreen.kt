@@ -7,10 +7,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -46,7 +48,11 @@ import com.kutamerikano.app.R
 import com.kutamerikano.app.core.data.Player
 import com.kutamerikano.app.games.kut.KutMode
 import com.kutamerikano.app.games.kut.KutTask
+import com.kutamerikano.app.ui.design.AdaptivePanelWidth
+import com.kutamerikano.app.ui.design.dialogMaxWidth
 import com.kutamerikano.app.ui.design.BrandCard
+import com.kutamerikano.app.ui.design.adaptiveContent
+import com.kutamerikano.app.ui.design.rememberAdaptiveWindow
 import com.kutamerikano.app.ui.design.BrandLoading
 import com.kutamerikano.app.ui.design.GameFeedbackKind
 import com.kutamerikano.app.ui.design.rememberGameFeedback
@@ -65,6 +71,7 @@ fun KutGameScreen(
   var showPenaltyDialog by remember { mutableStateOf(false) }
   var deletePenaltyTarget by remember { mutableStateOf<KutPenaltyUi?>(null) }
   val feedback = rememberGameFeedback()
+  val window = rememberAdaptiveWindow()
 
   BackHandler { showExit = true }
 
@@ -106,30 +113,22 @@ fun KutGameScreen(
     modifier = modifier,
     topBar = { KutTopBar(title = stringResource(R.string.game_kut), onBack = { showExit = true }) },
     bottomBar = {
-      Column(
-        modifier = Modifier.padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        if (state.mode == KutMode.SELECTABLE && state.roundId == null) {
-          Button(onClick = onNavigateToTaskSelection, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.kut_select_task))
-          }
-        } else if (state.roundId != null) {
-          Button(onClick = onNavigateToScoreEntry, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.kut_enter_scores))
-          }
-          OutlinedButton(
-            onClick = { showPenaltyDialog = true },
-            modifier = Modifier.fillMaxWidth(),
-          ) {
-            Text(stringResource(R.string.kut_add_penalty))
-          }
-        }
+      if (!window.isExpanded) {
+        KutGameActions(
+          state = state,
+          onNavigateToTaskSelection = onNavigateToTaskSelection,
+          onNavigateToScoreEntry = onNavigateToScoreEntry,
+          onAddPenalty = { showPenaltyDialog = true },
+          modifier = Modifier.padding(16.dp),
+        )
       }
     },
   ) { innerPadding ->
+    Row(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
     LazyColumn(
-      modifier = Modifier.fillMaxSize().padding(innerPadding),
+      modifier =
+        if (window.isExpanded) Modifier.weight(1f).fillMaxHeight()
+        else Modifier.fillMaxHeight().adaptiveContent(),
       contentPadding = PaddingValues(16.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -201,10 +200,21 @@ fun KutGameScreen(
         )
       }
     }
+    if (window.isExpanded) {
+      KutGameActions(
+        state = state,
+        onNavigateToTaskSelection = onNavigateToTaskSelection,
+        onNavigateToScoreEntry = onNavigateToScoreEntry,
+        onAddPenalty = { showPenaltyDialog = true },
+        modifier = Modifier.width(AdaptivePanelWidth).padding(top = 16.dp, end = 16.dp, bottom = 16.dp),
+      )
+    }
+    }
   }
 
   if (showExit) {
     AlertDialog(
+      modifier = Modifier.dialogMaxWidth(),
       onDismissRequest = { showExit = false },
       title = { Text(stringResource(R.string.kut_exit_title)) },
       text = { Text(stringResource(R.string.kut_exit_confirm)) },
@@ -227,6 +237,7 @@ fun KutGameScreen(
   deletePenaltyTarget?.let { penalty ->
     val penaltyLabel = kutPenaltyLabel(penalty.typeKey, penalty.label)
     AlertDialog(
+      modifier = Modifier.dialogMaxWidth(),
       onDismissRequest = { deletePenaltyTarget = null },
       title = { Text(stringResource(R.string.penalty_delete_title)) },
       text = {
@@ -258,6 +269,7 @@ fun KutGameScreen(
 
   if (showPenaltyDialog) {
     AlertDialog(
+      modifier = Modifier.dialogMaxWidth(),
       onDismissRequest = { showPenaltyDialog = false },
       title = {
         Column {
@@ -298,6 +310,32 @@ fun KutGameScreen(
         }
       },
     )
+  }
+}
+
+
+/** Küt aksiyonları: dar ekranda alt barda, geniş ekranda sağ panelde. */
+@Composable
+private fun KutGameActions(
+  state: KutGameUiState,
+  onNavigateToTaskSelection: () -> Unit,
+  onNavigateToScoreEntry: () -> Unit,
+  onAddPenalty: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (state.mode == KutMode.SELECTABLE && state.roundId == null) {
+      Button(onClick = onNavigateToTaskSelection, modifier = Modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.kut_select_task))
+      }
+    } else if (state.roundId != null) {
+      Button(onClick = onNavigateToScoreEntry, modifier = Modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.kut_enter_scores))
+      }
+      OutlinedButton(onClick = onAddPenalty, modifier = Modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.kut_add_penalty))
+      }
+    }
   }
 }
 

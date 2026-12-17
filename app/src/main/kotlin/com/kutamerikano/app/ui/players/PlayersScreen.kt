@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -52,6 +53,10 @@ import com.kutamerikano.app.R
 import com.kutamerikano.app.core.data.Player
 import com.kutamerikano.app.core.data.PlayerRepository
 import com.kutamerikano.app.ui.design.EmptyState
+import com.kutamerikano.app.ui.design.dialogMaxWidth
+import com.kutamerikano.app.ui.design.AdaptiveGridMaxWidth
+import com.kutamerikano.app.ui.design.adaptiveContent
+import com.kutamerikano.app.ui.design.rememberAdaptiveWindow
 import kotlinx.coroutines.launch
 
 private val avatarColors =
@@ -76,6 +81,7 @@ fun PlayersScreen(
   viewModel: PlayersViewModel = viewModel { PlayersViewModel(repository) },
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+  val window = rememberAdaptiveWindow()
   var showAdd by remember { mutableStateOf(false) }
   var editing by remember { mutableStateOf<Player?>(null) }
   var deleting by remember { mutableStateOf<Player?>(null) }
@@ -106,7 +112,7 @@ fun PlayersScreen(
     },
   ) { innerPadding ->
     Column(
-      modifier = Modifier.fillMaxSize().padding(innerPadding).padding(horizontal = 16.dp),
+      modifier = Modifier.fillMaxHeight().padding(innerPadding).adaptiveContent(AdaptiveGridMaxWidth).padding(horizontal = 16.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       OutlinedTextField(
@@ -146,13 +152,25 @@ fun PlayersScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(bottom = 80.dp),
           ) {
-            items(uiState.players, key = { it.id }) { player ->
-              PlayerRow(
-                player = player,
-                onEdit = { editing = player },
-                onDelete = { deleting = player },
-                onClick = { onPlayerClick(player.id) },
-              )
+            items(
+              uiState.players.chunked(if (window.isWide) 2 else 1),
+              key = { it.first().id },
+            ) { rowPlayers ->
+              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                rowPlayers.forEach { player ->
+                  androidx.compose.foundation.layout.Box(modifier = Modifier.weight(1f)) {
+                    PlayerRow(
+                      player = player,
+                      onEdit = { editing = player },
+                      onDelete = { deleting = player },
+                      onClick = { onPlayerClick(player.id) },
+                    )
+                  }
+                }
+                if (rowPlayers.size == 1 && window.isWide) {
+                  androidx.compose.foundation.layout.Spacer(modifier = Modifier.weight(1f))
+                }
+              }
             }
           }
       }
@@ -189,6 +207,7 @@ fun PlayersScreen(
 
   deleting?.let { player ->
     AlertDialog(
+      modifier = Modifier.dialogMaxWidth(),
       onDismissRequest = { deleting = null },
       title = { Text(stringResource(R.string.player_delete_title, player.fullName)) },
       text = { Text(stringResource(R.string.player_delete_confirm)) },
@@ -262,6 +281,7 @@ private fun PlayerFormDialog(
   val scope = rememberCoroutineScope()
 
   AlertDialog(
+    modifier = Modifier.dialogMaxWidth(),
     onDismissRequest = onDismiss,
     title = { Text(title) },
     text = {

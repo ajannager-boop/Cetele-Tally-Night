@@ -3,6 +3,7 @@ package com.kutamerikano.app.ui.tools
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -22,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -33,6 +35,9 @@ import com.kutamerikano.app.ui.kut.KutTopBar
 import kotlinx.coroutines.delay
 import kotlin.random.Random
 import com.kutamerikano.app.ui.design.BrandCard
+import com.kutamerikano.app.ui.design.AdaptiveGridMaxWidth
+import com.kutamerikano.app.ui.design.adaptiveContent
+import com.kutamerikano.app.ui.design.rememberAdaptiveWindow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -48,19 +53,41 @@ import androidx.compose.ui.draw.clip
 
 @Composable
 fun ToolsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
+  val window = rememberAdaptiveWindow()
   Scaffold(containerColor = Color.Transparent, 
     modifier = modifier,
     topBar = { KutTopBar(title = stringResource(R.string.tools_title), onBack = onBack) },
   ) { innerPadding ->
     LazyColumn(
-      modifier = Modifier.fillMaxSize().padding(innerPadding),
+      modifier = Modifier.fillMaxHeight().padding(innerPadding).adaptiveContent(AdaptiveGridMaxWidth),
       contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
       verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-      item { DiceSection() }
-      item { CoinSection() }
-      item { TimerSection() }
-      item { NamePickerSection() }
+      if (window.isWide) {
+        item {
+          Row(
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.Top,
+          ) {
+            Box(modifier = Modifier.weight(1f)) { DiceSection() }
+            Box(modifier = Modifier.weight(1f)) { CoinSection() }
+          }
+        }
+        item {
+          Row(
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.Top,
+          ) {
+            Box(modifier = Modifier.weight(1f)) { TimerSection() }
+            Box(modifier = Modifier.weight(1f)) { NamePickerSection() }
+          }
+        }
+      } else {
+        item { DiceSection() }
+        item { CoinSection() }
+        item { TimerSection() }
+        item { NamePickerSection() }
+      }
     }
   }
 }

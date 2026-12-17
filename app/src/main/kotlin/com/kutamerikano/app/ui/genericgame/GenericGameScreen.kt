@@ -16,11 +16,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -90,7 +93,11 @@ import com.kutamerikano.app.ui.sanitizeManualScoreInput
 import com.kutamerikano.app.ui.sanitizeRemainingInput
 import com.kutamerikano.app.util.shareScoreSnapshot
 import androidx.compose.ui.platform.LocalContext
+import com.kutamerikano.app.ui.design.AdaptivePanelWidth
+import com.kutamerikano.app.ui.design.dialogMaxWidth
 import com.kutamerikano.app.ui.design.BrandCard
+import com.kutamerikano.app.ui.design.adaptiveContent
+import com.kutamerikano.app.ui.design.rememberAdaptiveWindow
 import com.kutamerikano.app.ui.design.BrandLoading
 import com.kutamerikano.app.ui.design.GameFeedbackKind
 import com.kutamerikano.app.ui.design.rememberGameFeedback
@@ -194,6 +201,7 @@ fun GenericGameScreen(
   }
   if (showExit) {
     AlertDialog(
+      modifier = Modifier.dialogMaxWidth(),
       onDismissRequest = { showExit = false },
       title = { Text(stringResource(R.string.kut_exit_title)) },
       text = { Text(stringResource(R.string.kut_exit_confirm)) },
@@ -253,103 +261,99 @@ private fun GenericActiveContent(
     }
   }
 
-  LazyColumn(
-    modifier = modifier.fillMaxSize(),
-    contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-    verticalArrangement = Arrangement.spacedBy(12.dp),
-  ) {
-    item { HandHeader(snapshot, roundIndex) }
+  // Bloklar iki düzende de aynen kullanılır: dar ekranda tek sütun LazyColumn,
+  // geniş ekranda (tablet/yatay) solda tablo, sağda giriş paneli.
+  val headerBlock: @Composable () -> Unit = {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      HandHeader(snapshot, roundIndex)
     leaderUnit?.let { (label, gap) ->
-      item {
-        val leaderLabel =
-          when (label) {
-            "A" -> stringResource(R.string.generic_team_a)
-            "B" -> stringResource(R.string.generic_team_b)
-            else -> label
-          }
-        Text(
-          stringResource(R.string.generic_leader_gap_format, leaderLabel, gap),
-          style = MaterialTheme.typography.titleSmall,
-          fontWeight = FontWeight.Bold,
-          color = MaterialTheme.colorScheme.primary,
+      val leaderLabel =
+        when (label) {
+          "A" -> stringResource(R.string.generic_team_a)
+          "B" -> stringResource(R.string.generic_team_b)
+          else -> label
+        }
+      Text(
+        stringResource(R.string.generic_leader_gap_format, leaderLabel, gap),
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(top = 4.dp),
         )
       }
     }
-    item {
-      BrandCard(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          Text(
-            stringResource(R.string.generic_totals_title),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-          )
-          if (GameDefinitions.isTeams(type, config) && players.size == 4) {
-            val teamTotals = GameDefinitions.teamTotals(players.map { it.id }, snapshot.totalsByPlayerId)
-            // Klasik eşlide (yeni hesap) takım toplamı başlangıç puanından düşülür.
-            val teamOffset =
-              if (type == GameType.OKEY_CLASSIC && config["teamScoring"] == "team") offset else 0
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-              Text("${stringResource(R.string.generic_team_a)}: ${(teamTotals[0] ?: 0) + teamOffset}", fontWeight = FontWeight.Bold)
-              Text("${stringResource(R.string.generic_team_b)}: ${(teamTotals[1] ?: 0) + teamOffset}", fontWeight = FontWeight.Bold)
-            }
+  }
+  val totalsBlock: @Composable () -> Unit = {
+    BrandCard(modifier = Modifier.fillMaxWidth()) {
+      Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+          stringResource(R.string.generic_totals_title),
+          style = MaterialTheme.typography.titleMedium,
+          fontWeight = FontWeight.Bold,
+        )
+        if (GameDefinitions.isTeams(type, config) && players.size == 4) {
+          val teamTotals = GameDefinitions.teamTotals(players.map { it.id }, snapshot.totalsByPlayerId)
+          // Klasik eşlide (yeni hesap) takım toplamı başlangıç puanından düşülür.
+          val teamOffset =
+            if (type == GameType.OKEY_CLASSIC && config["teamScoring"] == "team") offset else 0
+          Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("${stringResource(R.string.generic_team_a)}: ${(teamTotals[0] ?: 0) + teamOffset}", fontWeight = FontWeight.Bold)
+            Text("${stringResource(R.string.generic_team_b)}: ${(teamTotals[1] ?: 0) + teamOffset}", fontWeight = FontWeight.Bold)
           }
-          players.forEach { player ->
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                KutAvatar(player, sizeDp = 32)
-                Text(player.fullName)
-              }
-              Text(
-                (displayTotals[player.id] ?: 0).toString(),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-              )
+        }
+        players.forEach { player ->
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              KutAvatar(player, sizeDp = 32)
+              Text(player.fullName)
             }
+            Text(
+              (displayTotals[player.id] ?: 0).toString(),
+              style = MaterialTheme.typography.titleMedium,
+              fontWeight = FontWeight.SemiBold,
+            )
           }
         }
       }
     }
-
-    item {
-      when (type) {
-        GameType.KING -> KingPanel(viewModel, snapshot, roundIndex)
-        GameType.BATAK -> BatakPanel(viewModel, snapshot, roundIndex)
-        GameType.PISTI -> PistiPanel(viewModel, snapshot, roundIndex)
-        GameType.TAVLA -> TavlaPanel(viewModel, snapshot, roundIndex)
-        GameType.OKEY_CLASSIC -> ClassicOkeyPanel(viewModel, snapshot, roundIndex)
-        GameType.OKEY_101 -> Okey101Panel(viewModel, snapshot, roundIndex)
-        else -> CustomScorePanel(viewModel, snapshot, roundIndex)
-      }
+  }
+  val panelBlock: @Composable () -> Unit = {
+    when (type) {
+      GameType.KING -> KingPanel(viewModel, snapshot, roundIndex)
+      GameType.BATAK -> BatakPanel(viewModel, snapshot, roundIndex)
+      GameType.PISTI -> PistiPanel(viewModel, snapshot, roundIndex)
+      GameType.TAVLA -> TavlaPanel(viewModel, snapshot, roundIndex)
+      GameType.OKEY_CLASSIC -> ClassicOkeyPanel(viewModel, snapshot, roundIndex)
+      GameType.OKEY_101 -> Okey101Panel(viewModel, snapshot, roundIndex)
+      else -> CustomScorePanel(viewModel, snapshot, roundIndex)
     }
-
+  }
+  val penaltiesBlock: @Composable () -> Unit = {
     val presets = GameDefinitions.penaltyPresets(type, config)
     if (presets.isNotEmpty()) {
-      item {
-        PenaltiesSection(
-          viewModel = viewModel,
-          snapshot = snapshot,
-          roundIndex = roundIndex,
-          presets = presets,
+      PenaltiesSection(
+        viewModel = viewModel,
+        snapshot = snapshot,
+        roundIndex = roundIndex,
+        presets = presets,
+      )
+    } else if (type == GameType.CUSTOM) {
+      val quick = GameDefinitions.quickScoreButtons(config)
+      if (quick.isNotEmpty()) {
+        Text(
+          stringResource(R.string.custom_game_quick_title),
+          style = MaterialTheme.typography.titleSmall,
+          fontWeight = FontWeight.SemiBold,
         )
       }
-    } else if (type == GameType.CUSTOM) {
-      item {
-        val quick = GameDefinitions.quickScoreButtons(config)
-        if (quick.isNotEmpty()) {
-          Text(
-            stringResource(R.string.custom_game_quick_title),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-          )
-        }
-      }
     }
-
-    item {
+  }
+  val actionsBlock: @Composable () -> Unit = {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedButton(
           onClick = { confirmUndo = true },
@@ -366,8 +370,6 @@ private fun GenericActiveContent(
           Text(stringResource(R.string.share_score_title), modifier = Modifier.padding(start = 8.dp))
         }
       }
-    }
-    item {
       OutlinedButton(
         onClick = { confirmFinish = true },
         modifier = Modifier.fillMaxWidth(),
@@ -377,8 +379,48 @@ private fun GenericActiveContent(
     }
   }
 
+  val window = rememberAdaptiveWindow()
+  if (window.isExpanded) {
+    Row(
+      modifier = modifier.fillMaxSize().padding(16.dp),
+      horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+      LazyColumn(
+        modifier = Modifier.weight(1f).fillMaxHeight(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        item { headerBlock() }
+        item { totalsBlock() }
+        item { actionsBlock() }
+      }
+      Column(
+        modifier =
+          Modifier.width(AdaptivePanelWidth)
+            .fillMaxHeight()
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        panelBlock()
+        penaltiesBlock()
+      }
+    }
+  } else {
+    LazyColumn(
+      modifier = modifier.fillMaxHeight().adaptiveContent(),
+      contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      item { headerBlock() }
+      item { totalsBlock() }
+      item { panelBlock() }
+      item { penaltiesBlock() }
+      item { actionsBlock() }
+    }
+  }
+
   if (confirmUndo) {
     AlertDialog(
+      modifier = Modifier.dialogMaxWidth(),
       onDismissRequest = { confirmUndo = false },
       title = { Text(stringResource(R.string.common_undo)) },
       text = { Text(stringResource(R.string.undo_confirm_message)) },
@@ -402,6 +444,7 @@ private fun GenericActiveContent(
 
   if (confirmFinish) {
     AlertDialog(
+      modifier = Modifier.dialogMaxWidth(),
       onDismissRequest = { confirmFinish = false },
       title = { Text(stringResource(R.string.generic_finish_now)) },
       text = { Text(stringResource(R.string.kut_finish_game)) },
@@ -612,6 +655,7 @@ private fun PenaltiesSection(
   }
   deleteTarget?.let { penalty ->
     AlertDialog(
+      modifier = Modifier.dialogMaxWidth(),
       onDismissRequest = { deleteTarget = null },
       title = { Text(stringResource(R.string.penalty_delete_title)) },
       text = {
@@ -1249,6 +1293,7 @@ private fun KingPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionS
         }
         if (confirmMismatch) {
           AlertDialog(
+            modifier = Modifier.dialogMaxWidth(),
             onDismissRequest = { confirmMismatch = false },
             title = { Text(stringResource(R.string.king_counts_mismatch_title)) },
             text = {
@@ -2010,7 +2055,7 @@ internal fun GenericResultContent(
   val appContext = LocalContext.current
 
   LazyColumn(
-    modifier = modifier.fillMaxSize(),
+    modifier = modifier.fillMaxHeight().adaptiveContent(),
     contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {

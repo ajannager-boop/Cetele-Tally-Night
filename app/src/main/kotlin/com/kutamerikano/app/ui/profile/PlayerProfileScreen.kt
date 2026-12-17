@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -33,6 +34,7 @@ import com.kutamerikano.app.core.model.GameDefinitions
 import com.kutamerikano.app.ui.kut.KutAvatar
 import com.kutamerikano.app.ui.kut.KutTopBar
 import com.kutamerikano.app.ui.design.BrandCard
+import com.kutamerikano.app.ui.design.adaptiveContent
 import com.kutamerikano.app.ui.design.BrandLoading
 
 @Composable
@@ -80,7 +82,7 @@ fun PlayerProfileScreen(
       return@Scaffold
     }
     LazyColumn(
-      modifier = Modifier.fillMaxSize().padding(innerPadding),
+      modifier = Modifier.fillMaxHeight().padding(innerPadding).adaptiveContent(),
       contentPadding = PaddingValues(16.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

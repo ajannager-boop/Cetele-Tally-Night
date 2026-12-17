@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -49,6 +50,8 @@ import com.kutamerikano.app.core.model.PenaltyPreset
 import com.kutamerikano.app.ui.kut.KutTopBar
 import kotlinx.coroutines.launch
 import com.kutamerikano.app.ui.design.BrandCard
+import com.kutamerikano.app.ui.design.dialogMaxWidth
+import com.kutamerikano.app.ui.design.adaptiveContent
 
 @Composable
 fun CustomGamesListScreen(
@@ -76,7 +79,7 @@ fun CustomGamesListScreen(
   ) { innerPadding ->
     if (games.isEmpty()) {
       Column(
-        modifier = Modifier.fillMaxSize().padding(innerPadding).padding(32.dp),
+        modifier = Modifier.fillMaxHeight().padding(innerPadding).adaptiveContent().padding(32.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
       ) {
@@ -88,7 +91,7 @@ fun CustomGamesListScreen(
       }
     } else {
       LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(innerPadding),
+        modifier = Modifier.fillMaxHeight().padding(innerPadding).adaptiveContent(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
@@ -129,6 +132,7 @@ fun CustomGamesListScreen(
 
   deleteTarget?.let { game ->
     AlertDialog(
+      modifier = Modifier.dialogMaxWidth(),
       onDismissRequest = { deleteTarget = null },
       title = { Text(game.name) },
       text = { Text(stringResource(R.string.custom_game_delete_confirm)) },
@@ -243,7 +247,7 @@ fun CustomGameCreateScreen(
     },
   ) { innerPadding ->
     LazyColumn(
-      modifier = Modifier.fillMaxSize().padding(innerPadding),
+      modifier = Modifier.fillMaxHeight().padding(innerPadding).adaptiveContent(),
       contentPadding = PaddingValues(16.dp),
       verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {

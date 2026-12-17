@@ -1,5 +1,7 @@
 package com.kutamerikano.app.ui.kut
 
+import com.kutamerikano.app.ui.design.adaptiveContent
+import com.kutamerikano.app.ui.design.dialogMaxWidth
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -7,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -88,7 +91,7 @@ fun KutPlayersSelectScreen(
     },
   ) { innerPadding ->
     LazyColumn(
-      modifier = Modifier.fillMaxSize().padding(innerPadding),
+      modifier = Modifier.fillMaxHeight().padding(innerPadding).adaptiveContent(),
       contentPadding = PaddingValues(16.dp),
       verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -142,6 +145,7 @@ private fun KutAddPlayerDialog(viewModel: KutSetupViewModel, onDismiss: () -> Un
   val scope = rememberCoroutineScope()
 
   AlertDialog(
+    modifier = Modifier.dialogMaxWidth(),
     onDismissRequest = onDismiss,
     title = { Text(stringResource(R.string.players_add)) },
     text = {

@@ -8,6 +8,7 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -45,6 +46,7 @@ import com.kutamerikano.app.ui.kut.KutTopBar
 import kotlinx.coroutines.launch
 import java.util.Locale
 import com.kutamerikano.app.ui.design.BrandCard
+import com.kutamerikano.app.ui.design.adaptiveContent
 
 /** Alıcı adresi arayüzde hiç gösterilmez; yalnızca e-posta yedeği niyetinin içinde kullanılır. */
 private const val FEEDBACK_RECIPIENT = "ajannager@gmail.com"
@@ -128,7 +130,7 @@ fun FeedbackScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
   ) { innerPadding ->
     if (sent) {
       Column(
-        modifier = Modifier.fillMaxSize().padding(innerPadding).padding(32.dp),
+        modifier = Modifier.fillMaxHeight().padding(innerPadding).adaptiveContent().padding(32.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
       ) {
@@ -156,7 +158,7 @@ fun FeedbackScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     }
     Column(
       modifier =
-        Modifier.fillMaxSize().padding(innerPadding).padding(16.dp).verticalScroll(rememberScrollState()),
+        Modifier.fillMaxHeight().padding(innerPadding).adaptiveContent().padding(16.dp).verticalScroll(rememberScrollState()),
       verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
       Text(

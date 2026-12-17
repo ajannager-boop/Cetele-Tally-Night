@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -40,7 +42,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.kutamerikano.app.R
 import com.kutamerikano.app.core.model.GameType
+import com.kutamerikano.app.ui.design.AdaptiveGridMaxWidth
+import com.kutamerikano.app.ui.design.dialogMaxWidth
 import com.kutamerikano.app.ui.design.BrandBackground
+import com.kutamerikano.app.ui.design.adaptiveContent
+import com.kutamerikano.app.ui.design.rememberAdaptiveWindow
 import com.kutamerikano.app.ui.design.GameGlyph
 import com.kutamerikano.app.ui.design.GradientBadge
 import com.kutamerikano.app.ui.design.gameAccent
@@ -55,10 +61,18 @@ fun GameSelectionScreen(
   modifier: Modifier = Modifier,
 ) {
   var selected by remember { mutableStateOf<GameType?>(null) }
+  val window = rememberAdaptiveWindow()
+  val columns =
+    when {
+      window.widthDp >= 1200 -> 4
+      window.isExpanded -> 3
+      window.isWide -> 2
+      else -> 1
+    }
 
   BrandBackground(modifier = modifier) {
     LazyColumn(
-      modifier = Modifier.fillMaxSize(),
+      modifier = Modifier.fillMaxHeight().adaptiveContent(AdaptiveGridMaxWidth),
       contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 52.dp, bottom = 28.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -131,23 +145,31 @@ fun GameSelectionScreen(
           }
         }
       }
-      items(GameType.entries, key = { it.name }) { game ->
-        GameCard(
-          game = game,
-          onClick = {
-            when {
-              game == GameType.KUT -> onKutClick()
-              game.available -> onGameClick(game)
-              else -> selected = game
+      items(GameType.entries.chunked(columns), key = { it.first().name }) { rowGames ->
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+          rowGames.forEach { game ->
+            Box(modifier = Modifier.weight(1f)) {
+              GameCard(
+                game = game,
+                onClick = {
+                  when {
+                    game == GameType.KUT -> onKutClick()
+                    game.available -> onGameClick(game)
+                    else -> selected = game
+                  }
+                },
+              )
             }
-          },
-        )
+          }
+          repeat(columns - rowGames.size) { Spacer(modifier = Modifier.weight(1f)) }
+        }
       }
     }
   }
 
   selected?.let { game ->
     AlertDialog(
+      modifier = Modifier.dialogMaxWidth(),
       onDismissRequest = { selected = null },
       title = { Text(stringResource(game.titleRes)) },
       text = { Text(stringResource(R.string.games_coming_soon_msg)) },
