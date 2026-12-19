@@ -48,6 +48,7 @@ fun KutResultScreen(
   onFinishGame: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  if (!rememberKutGameRestored(viewModel, stringResource(R.string.kut_result_title), onBack)) return
   val state by viewModel.uiState.collectAsStateWithLifecycle()
   val busy by viewModel.actionInProgress.collectAsStateWithLifecycle()
   val appContext = LocalContext.current

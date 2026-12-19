@@ -55,7 +55,6 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -91,6 +90,12 @@ import com.kutamerikano.app.ui.kut.KutAvatar
 import com.kutamerikano.app.ui.parseManualScore
 import com.kutamerikano.app.ui.sanitizeManualScoreInput
 import com.kutamerikano.app.ui.sanitizeRemainingInput
+import com.kutamerikano.app.ui.rememberSaveableFormList
+import com.kutamerikano.app.ui.rememberSaveableFormValue
+import com.kutamerikano.app.ui.rememberSaveableNullablePlayerId
+import com.kutamerikano.app.ui.rememberSaveableNullableString
+import com.kutamerikano.app.ui.rememberSaveablePlayerMap
+import com.kutamerikano.app.ui.rememberSaveableSideTextMap
 import com.kutamerikano.app.util.shareScoreSnapshot
 import androidx.compose.ui.platform.LocalContext
 import com.kutamerikano.app.ui.design.AdaptivePanelWidth
@@ -233,7 +238,7 @@ private fun GenericActiveContent(
   val type = snapshot.gameType
   val config = snapshot.config
   // Skorlu tur sayısı üzerinden: ceza için açılan skoruz tur el sayısını artırmaz,
-  // panel durumu (remember(roundIndex)) ceza eklenince sıfırlanmaz.
+  // panel durumu (saveable form, girdisi el) ceza eklenince sıfırlanmaz.
   val roundIndex = snapshot.scoredRoundCount + 1
   val players = snapshot.playersSeatOrder
   val offset = startOffset(type, config)
@@ -406,16 +411,21 @@ private fun GenericActiveContent(
       }
     }
   } else {
-    LazyColumn(
-      modifier = modifier.fillMaxHeight().adaptiveContent(),
-      contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+    // LazyColumn değil Column: panel öğe kaydına (SaveableStateHolder)
+    // gömülürse döndürmede geniş düzene geçişte form durumu kaybolur.
+    // İçerik küçük ve sınırlı; kaydırma performansı etkilenmez.
+    Column(
+      modifier =
+        modifier.fillMaxHeight().adaptiveContent()
+          .verticalScroll(rememberScrollState())
+          .padding(16.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      item { headerBlock() }
-      item { totalsBlock() }
-      item { panelBlock() }
-      item { penaltiesBlock() }
-      item { actionsBlock() }
+      headerBlock()
+      totalsBlock()
+      panelBlock()
+      penaltiesBlock()
+      actionsBlock()
     }
   }
 
@@ -703,6 +713,20 @@ private fun restoredFor(
   return restored?.takeIf { it.sessionId == snapshot.sessionId && it.roundIndex == roundIndex }
 }
 
+/**
+ * Form durumu anahtarı/girdileri: anahtar oturuma bağlıdır (süreç ölümü
+ * sonrası aynı oturumun formu döner, başkası sızmaz); girdiler (oturum, el,
+ * undo token'ı) değişince form sıfırlanır — yeni el boş, undo meta'dan dolu.
+ */
+private fun formKey(snapshot: GenericSessionSnapshot, panel: String, field: String): String =
+  "form-${snapshot.sessionId}-$panel-$field"
+
+private fun formInputs(
+  snapshot: GenericSessionSnapshot,
+  roundIndex: Int,
+  restored: RestoredHand?,
+): Array<out Any?> = arrayOf<Any?>(snapshot.sessionId, roundIndex, restored?.token)
+
 /** Pişti "sides" meta'sını taraf girişlerine çevirir (undo geri yükleme). */
 private fun parsePistiSides(raw: String?, sideCount: Int): List<PistiEngine.SideInput> {
   if (raw.isNullOrBlank()) return emptyList()
@@ -721,6 +745,27 @@ private fun parsePistiSides(raw: String?, sideCount: Int): List<PistiEngine.Side
       cardsTaken = fields.getOrNull(8)?.toIntOrNull(),
     )
   }.take(sideCount)
+}
+
+/** Pişti taraf girişini saveable saklama biçimine çevirir (meta "sides" ile aynı alanlar). */
+private fun encodePistiSide(side: PistiEngine.SideInput): String =
+  "${side.pistiCount}:${side.valePistiCount}:${side.aceCount}:${side.jackCount}:" +
+    "${if (side.hasSinek2) 1 else 0}:${if (side.hasKaro10) 1 else 0}:" +
+    "${if (side.mostCards) 1 else 0}:${side.cardsTaken ?: -1}"
+
+private fun decodePistiSide(raw: String?): PistiEngine.SideInput {
+  val fields = raw.orEmpty().split(":")
+  if (fields.size < 8) return PistiEngine.SideInput()
+  return PistiEngine.SideInput(
+    pistiCount = fields[0].toIntOrNull() ?: 0,
+    valePistiCount = fields[1].toIntOrNull() ?: 0,
+    aceCount = fields[2].toIntOrNull() ?: 0,
+    jackCount = fields[3].toIntOrNull() ?: 0,
+    hasSinek2 = fields[4] == "1",
+    hasKaro10 = fields[5] == "1",
+    mostCards = fields[6] == "1",
+    cardsTaken = fields[7].toIntOrNull()?.takeIf { it >= 0 },
+  )
 }
 
 /** "id:değer,id:değer" meta alanını haritaya çevirir. */
@@ -742,8 +787,11 @@ private fun SimpleScorePanel(
   texts: MutableMap<Long, String>? = null,
 ) {
   val players = snapshot.playersSeatOrder
-  val localTexts = texts ?: remember(roundIndex) {
-    mutableStateMapOf<Long, String>().apply { players.forEach { put(it.id, "") } }
+  val localTexts = texts ?: rememberSaveablePlayerMap(
+    key = formKey(snapshot, "simple", "texts"),
+    inputs = arrayOf<Any?>(snapshot.sessionId, roundIndex),
+  ) {
+    players.associate { it.id to "" }
   }
   val busy by viewModel.actionInProgress.collectAsStateWithLifecycle()
   val scoresValid = players.all { parseManualScore(localTexts[it.id] ?: "") != null }
@@ -817,10 +865,11 @@ private fun CustomScorePanel(viewModel: GenericGameViewModel, snapshot: GenericS
   val players = snapshot.playersSeatOrder
   val quick = GameDefinitions.quickScoreButtons(snapshot.config)
   val restored = restoredFor(viewModel, snapshot, roundIndex)
-  val texts = remember(roundIndex, restored?.token) {
-    mutableStateMapOf<Long, String>().apply {
-      players.forEach { put(it.id, restored?.scoresByPlayerId?.get(it.id)?.toString() ?: "") }
-    }
+  val texts = rememberSaveablePlayerMap(
+    key = formKey(snapshot, "custom", "texts"),
+    inputs = formInputs(snapshot, roundIndex, restored),
+  ) {
+    players.associate { it.id to (restored?.scoresByPlayerId?.get(it.id)?.toString() ?: "") }
   }
   val busy by viewModel.actionInProgress.collectAsStateWithLifecycle()
   val scoresValid = players.all { parseManualScore(texts[it.id] ?: "") != null }
@@ -891,27 +940,30 @@ private fun Okey101Panel(viewModel: GenericGameViewModel, snapshot: GenericSessi
   val players = snapshot.playersSeatOrder
   val restored = restoredFor(viewModel, snapshot, roundIndex)
   val restoredMeta = restored?.meta.orEmpty()
-  var finisherId by remember(roundIndex, restored?.token) {
-    mutableStateOf(restoredMeta["finisher"]?.toLongOrNull())
-  }
-  var finishType by remember(roundIndex, restored?.token) {
-    mutableStateOf(restoredMeta["finishType"] ?: TileOkeyScoring.FINISH_NORMAL)
-  }
-  val statusByPlayer = remember(roundIndex, restored?.token) {
+  val formInputs = formInputs(snapshot, roundIndex, restored)
+  var finisherId by rememberSaveableNullablePlayerId(
+    key = formKey(snapshot, "okey101", "finisher"), inputs = formInputs,
+  ) { restoredMeta["finisher"]?.toLongOrNull() }
+  var finishType by rememberSaveableFormValue(
+    key = formKey(snapshot, "okey101", "finishType"), inputs = formInputs,
+  ) { restoredMeta["finishType"] ?: TileOkeyScoring.FINISH_NORMAL }
+  val statusByPlayer = rememberSaveablePlayerMap(
+    key = formKey(snapshot, "okey101", "statuses"), inputs = formInputs,
+  ) {
     val saved = parseIdValueMap(restoredMeta["statuses"])
-    mutableStateMapOf<Long, String>().apply {
-      players.forEach { put(it.id, saved[it.id] ?: TileOkeyScoring.STATUS_NOT_OPEN) }
-    }
+    players.associate { it.id to (saved[it.id] ?: TileOkeyScoring.STATUS_NOT_OPEN) }
   }
-  val remainingByPlayer = remember(roundIndex, restored?.token) {
+  val remainingByPlayer = rememberSaveablePlayerMap(
+    key = formKey(snapshot, "okey101", "remaining"), inputs = formInputs,
+  ) {
     val saved = parseIdValueMap(restoredMeta["remaining"])
-    mutableStateMapOf<Long, String>().apply { players.forEach { put(it.id, saved[it.id] ?: "0") } }
+    players.associate { it.id to (saved[it.id] ?: "0") }
   }
-  val jokerCountByPlayer = remember(roundIndex, restored?.token) {
+  val jokerCountByPlayer = rememberSaveablePlayerMap(
+    key = formKey(snapshot, "okey101", "jokerCounts"), inputs = formInputs,
+  ) {
     val saved = parseIdValueMap(restoredMeta["jokerCounts"])
-    mutableStateMapOf<Long, Int>().apply {
-      players.forEach { put(it.id, saved[it.id]?.toIntOrNull() ?: 0) }
-    }
+    players.associate { it.id to (saved[it.id]?.toIntOrNull() ?: 0) }
   }
 
   val teams = GameDefinitions.isTeams(GameType.OKEY_101, snapshot.config)
@@ -1087,17 +1139,18 @@ private fun ClassicOkeyPanel(viewModel: GenericGameViewModel, snapshot: GenericS
   val config = snapshot.config
   val restored = restoredFor(viewModel, snapshot, roundIndex)
   val restoredMeta = restored?.meta.orEmpty()
-  var finisherId by remember(roundIndex, restored?.token) {
-    mutableStateOf(restoredMeta["finisher"]?.toLongOrNull())
-  }
-  var finishType by remember(roundIndex, restored?.token) {
-    mutableStateOf(restoredMeta["finishType"] ?: TileOkeyScoring.CLASSIC_NORMAL)
-  }
+  val formInputs = formInputs(snapshot, roundIndex, restored)
+  var finisherId by rememberSaveableNullablePlayerId(
+    key = formKey(snapshot, "classic", "finisher"), inputs = formInputs,
+  ) { restoredMeta["finisher"]?.toLongOrNull() }
+  var finishType by rememberSaveableFormValue(
+    key = formKey(snapshot, "classic", "finishType"), inputs = formInputs,
+  ) { restoredMeta["finishType"] ?: TileOkeyScoring.CLASSIC_NORMAL }
   // Gösterge ön seçimi yok: gösterge, eşini elinde tutan oyuncudur; sırayla
   // dönmez. Kullanıcı her el kendisi seçer.
-  var indicatorId by remember(roundIndex, restored?.token) {
-    mutableStateOf(restoredMeta["indicator"]?.toLongOrNull())
-  }
+  var indicatorId by rememberSaveableNullablePlayerId(
+    key = formKey(snapshot, "classic", "indicator"), inputs = formInputs,
+  ) { restoredMeta["indicator"]?.toLongOrNull() }
   val indicatorEnabled = (config["indicator"] ?: "on") == "on"
   val dropProfileRaw = config["dropProfile"] ?: "2/4"
   val dropProfile =
@@ -1202,9 +1255,10 @@ private fun KingPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionS
       .map { KingEngine.sectionWithPoints(it, snapshot.config) }
   val restored = restoredFor(viewModel, snapshot, roundIndex)
   val restoredMeta = restored?.meta.orEmpty()
-  var selectedSectionKey by remember(roundIndex, restored?.token) {
-    mutableStateOf(restoredMeta["section"])
-  }
+  val formInputs = formInputs(snapshot, roundIndex, restored)
+  var selectedSectionKey by rememberSaveableNullableString(
+    key = formKey(snapshot, "king", "section"), inputs = formInputs,
+  ) { restoredMeta["section"] }
   val chosenSection =
     availableSections.firstOrNull { it.key == selectedSectionKey }
       ?: availableSections.firstOrNull()
@@ -1213,9 +1267,9 @@ private fun KingPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionS
   val takerSeatForMeta = if (mode == KingEngine.MODE_CHOICE) selectorSeat else def.takerSeat
 
   val trumpOptions = listOf("spades", "hearts", "diamonds", "clubs")
-  var trump by remember(roundIndex, restored?.token) {
-    mutableStateOf(restoredMeta["trump"] ?: "spades")
-  }
+  var trump by rememberSaveableFormValue(
+    key = formKey(snapshot, "king", "trump"), inputs = formInputs,
+  ) { restoredMeta["trump"] ?: "spades" }
 
   if (mode == KingEngine.MODE_CHOICE) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1309,11 +1363,11 @@ private fun KingPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionS
 
   when (section.kind) {
     KingEngine.KingKind.COUNTS -> {
-      val texts = remember(roundIndex, restored?.token) {
+      val texts = rememberSaveablePlayerMap(
+        key = formKey(snapshot, "king", "counts"), inputs = formInputs,
+      ) {
         val saved = parseIdValueMap(restoredMeta["counts"])
-        mutableStateMapOf<Long, String>().apply {
-          players.forEach { put(it.id, saved[it.id] ?: "0") }
-        }
+        players.associate { it.id to (saved[it.id] ?: "0") }
       }
       val total = players.sumOf { (texts[it.id]?.toIntOrNull() ?: 0).coerceIn(0, 13) }
       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1338,7 +1392,10 @@ private fun KingPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionS
             color = MaterialTheme.colorScheme.error,
           )
         }
-        var confirmMismatch by remember(roundIndex) { mutableStateOf(false) }
+        var confirmMismatch by rememberSaveableFormValue(
+          key = formKey(snapshot, "king", "confirmMismatch"),
+          inputs = arrayOf<Any?>(snapshot.sessionId, roundIndex),
+        ) { false }
         fun saveCounts() {
           val counts =
             players.associate { it.id to (texts[it.id]?.toIntOrNull() ?: 0).coerceIn(0, 13) }
@@ -1396,9 +1453,9 @@ private fun KingPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionS
       }
     }
     KingEngine.KingKind.SELECT_ONE -> {
-      var selected by remember(roundIndex, restored?.token) {
-        mutableStateOf(restoredMeta["rifki"]?.toLongOrNull())
-      }
+      var selected by rememberSaveableNullablePlayerId(
+        key = formKey(snapshot, "king", "rifki"), inputs = formInputs,
+      ) { restoredMeta["rifki"]?.toLongOrNull() }
       Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(stringResource(R.string.king_rifki_select), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         PlayerChips(players, selected, null) { selected = it }
@@ -1432,12 +1489,12 @@ private fun KingPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionS
       }
     }
     KingEngine.KingKind.SELECT_TWO -> {
-      var twelfth by remember(roundIndex, restored?.token) {
-        mutableStateOf(restoredMeta["twelfth"]?.toLongOrNull())
-      }
-      var thirteenth by remember(roundIndex, restored?.token) {
-        mutableStateOf(restoredMeta["thirteenth"]?.toLongOrNull())
-      }
+      var twelfth by rememberSaveableNullablePlayerId(
+        key = formKey(snapshot, "king", "twelfth"), inputs = formInputs,
+      ) { restoredMeta["twelfth"]?.toLongOrNull() }
+      var thirteenth by rememberSaveableNullablePlayerId(
+        key = formKey(snapshot, "king", "thirteenth"), inputs = formInputs,
+      ) { restoredMeta["thirteenth"]?.toLongOrNull() }
       Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(stringResource(R.string.king_soniki_12), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         PlayerChips(players, twelfth, null) { twelfth = it }
@@ -1502,27 +1559,28 @@ internal fun BatakPanel(viewModel: GenericGameViewModel, snapshot: GenericSessio
   val isTeamsMode = mode == BatakEngine.MODE_TEAMS
   val restored = restoredFor(viewModel, snapshot, roundIndex)
   val restoredMeta = restored?.meta.orEmpty()
-  val texts = remember(roundIndex, restored?.token) {
+  val formInputs = formInputs(snapshot, roundIndex, restored)
+  val texts = rememberSaveablePlayerMap(
+    key = formKey(snapshot, "batak", "hands"), inputs = formInputs,
+  ) {
     val saved = parseIdValueMap(restoredMeta["hands"])
-    mutableStateMapOf<Long, String>().apply {
-      players.forEach { put(it.id, saved[it.id] ?: "0") }
-    }
+    players.associate { it.id to (saved[it.id] ?: "0") }
   }
-  var bidderId by remember(roundIndex, restored?.token) {
-    mutableStateOf(restoredMeta["bidder"]?.toLongOrNull())
-  }
-  var bid by remember(roundIndex, restored?.token) {
-    mutableStateOf(restoredMeta["bid"]?.toIntOrNull() ?: if (isTeamsMode) 90 else 70)
-  }
-  var trump by remember(roundIndex, restored?.token) {
-    mutableStateOf(restoredMeta["trump"] ?: "spades")
-  }
+  var bidderId by rememberSaveableNullablePlayerId(
+    key = formKey(snapshot, "batak", "bidder"), inputs = formInputs,
+  ) { restoredMeta["bidder"]?.toLongOrNull() }
+  var bid by rememberSaveableFormValue(
+    key = formKey(snapshot, "batak", "bid"), inputs = formInputs,
+  ) { restoredMeta["bid"]?.toIntOrNull() ?: if (isTeamsMode) 90 else 70 }
+  var trump by rememberSaveableFormValue(
+    key = formKey(snapshot, "batak", "trump"), inputs = formInputs,
+  ) { restoredMeta["trump"] ?: "spades" }
   // Sözlü Koz Maça: her oyuncu kendi sözünü söyler (1-13 el); önizleme ve kayıt bu haritadan türetilir.
-  val contractsByPlayer = remember(roundIndex, restored?.token) {
+  val contractsByPlayer = rememberSaveablePlayerMap(
+    key = formKey(snapshot, "batak", "contracts"), inputs = formInputs,
+  ) {
     val saved = parseIdValueMap(restoredMeta["contracts"])
-    mutableStateMapOf<Long, Int>().apply {
-      players.forEach { put(it.id, saved[it.id]?.toIntOrNull() ?: 3) }
-    }
+    players.associate { it.id to (saved[it.id]?.toIntOrNull() ?: 3) }
   }
   val appliedContracts: Map<Long, Int> = players.associate { it.id to (contractsByPlayer[it.id] ?: 3) }
 
@@ -1753,19 +1811,25 @@ internal fun PistiPanel(viewModel: GenericGameViewModel, snapshot: GenericSessio
 
   val restored = restoredFor(viewModel, snapshot, roundIndex)
   val restoredSides = parsePistiSides(restored?.meta?.get("sides"), sideCount)
-  val inputs = remember(roundIndex, restored?.token) {
+  val formInputs = formInputs(snapshot, roundIndex, restored)
+  // Taraf girişleri meta'daki "sides" biçimiyle saklanır (undo ile aynı kodlama).
+  val inputs = rememberSaveableFormList(
+    key = formKey(snapshot, "pisti", "inputs"),
+    inputs = formInputs,
+    encode = ::encodePistiSide,
+    decode = ::decodePistiSide,
+  ) {
     List(sideCount) { restoredSides.getOrNull(it) ?: PistiEngine.SideInput() }
-      .toMutableStateListCompat()
   }
 
   fun setSide(index: Int, side: PistiEngine.SideInput) {
     inputs[index] = side
   }
 
-  val cardsTaken = remember(roundIndex, restored?.token) {
-    mutableStateMapOf<Int, String>().apply {
-      inputs.indices.forEach { put(it, restoredSides.getOrNull(it)?.cardsTaken?.toString() ?: "") }
-    }
+  val cardsTaken = rememberSaveableSideTextMap(
+    key = formKey(snapshot, "pisti", "cardsTaken"), inputs = formInputs,
+  ) {
+    inputs.indices.associateWith { restoredSides.getOrNull(it)?.cardsTaken?.toString() ?: "" }
   }
   val takenBySide = inputs.indices.map { cardsTaken[it]?.toIntOrNull() }
   val bothTaken = sideCount == 2 && takenBySide.all { it != null }
@@ -1945,15 +2009,16 @@ private fun TavlaPanel(viewModel: GenericGameViewModel, snapshot: GenericSession
   // Kazanan preselect edilmez: önceki elin kazananının yanlışlıkla tekrar yazılmasını önler.
   val restored = restoredFor(viewModel, snapshot, roundIndex)
   val restoredMeta = restored?.meta.orEmpty()
-  var winnerId by remember(roundIndex, restored?.token) {
-    mutableStateOf(restoredMeta["winner"]?.toLongOrNull())
-  }
-  var type by remember(roundIndex, restored?.token) {
-    mutableStateOf(restoredMeta["type"] ?: TavlaEngine.TYPE_NORMAL)
-  }
-  var cube by remember(roundIndex, restored?.token) {
-    mutableStateOf(restoredMeta["cube"]?.toIntOrNull() ?: 1)
-  }
+  val formInputs = formInputs(snapshot, roundIndex, restored)
+  var winnerId by rememberSaveableNullablePlayerId(
+    key = formKey(snapshot, "tavla", "winner"), inputs = formInputs,
+  ) { restoredMeta["winner"]?.toLongOrNull() }
+  var type by rememberSaveableFormValue(
+    key = formKey(snapshot, "tavla", "type"), inputs = formInputs,
+  ) { restoredMeta["type"] ?: TavlaEngine.TYPE_NORMAL }
+  var cube by rememberSaveableFormValue(
+    key = formKey(snapshot, "tavla", "cube"), inputs = formInputs,
+  ) { restoredMeta["cube"]?.toIntOrNull() ?: 1 }
   // Anahtarları taşımayan eski oturumlar eski varsayılanla (üçü de açık) açılır.
   val tavlaRules = TavlaEngine.rulesFromConfig(config)
   val cubeOn = tavlaRules.cube
@@ -2142,9 +2207,6 @@ private fun CheckRow(label: String, checked: Boolean, onChange: (Boolean) -> Uni
   }
 }
 
-private fun <T> List<T>.toMutableStateListCompat(): MutableList<T> =
-  androidx.compose.runtime.mutableStateListOf<T>().apply { addAll(this@toMutableStateListCompat) }
-
 /* ------------------------------- Sonuç ------------------------------- */
 
 @Composable
@@ -2190,10 +2252,15 @@ internal fun GenericResultContent(
           tint = MaterialTheme.colorScheme.primary,
           modifier = Modifier.size(56.dp),
         )
+        // Boş kazanan kümesi (101'de herkes eşit) da beraberliktir;
+        // eşlide iki takım da kazanan kümesindeyse (tüm oyuncular) öyle.
+        val isTie =
+          winners.isEmpty() ||
+            if (isTeamsResult) winners.size == snapshot.playersSeatOrder.size
+            else winners.size > 1
         Text(
           stringResource(
-            if (winners.size > 1 && !isTeamsResult) R.string.kut_tie_title
-            else R.string.kut_winner_title
+            if (isTie) R.string.kut_tie_title else R.string.kut_winner_title
           ),
           style = MaterialTheme.typography.headlineSmall,
           fontWeight = FontWeight.Bold,

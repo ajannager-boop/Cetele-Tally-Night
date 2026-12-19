@@ -209,6 +209,7 @@ fun HistoryDetailScreen(
   }
   val locale = appLocale()
   var editingRound by remember { mutableStateOf<com.kutamerikano.app.core.data.GenericRoundInfo?>(null) }
+  var savingEdit by remember { mutableStateOf(false) }
   val editTexts = remember { androidx.compose.runtime.mutableStateMapOf<Long, String>() }
   val scope = rememberCoroutineScope()
   val game = snapshot
@@ -383,8 +384,10 @@ fun HistoryDetailScreen(
                 com.kutamerikano.app.ui.parseManualScore(editTexts[it.id] ?: "") != null
               }
             TextButton(
-              enabled = editValid,
+              enabled = editValid && !savingEdit,
               onClick = {
+                if (savingEdit) return@TextButton
+                savingEdit = true
                 val newScores =
                   game.playersSeatOrder.associate { player ->
                     player.id to
@@ -401,6 +404,7 @@ fun HistoryDetailScreen(
                     newScoresByPlayerId = newScores,
                   )
                   editingRound = null
+                  savingEdit = false
                   refreshKey++
                 }
               }

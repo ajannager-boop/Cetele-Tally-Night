@@ -1,10 +1,17 @@
 package com.kutamerikano.app.ui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
+import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.filterToOne
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -123,6 +130,79 @@ class PanelsUiTest {
     // Kart sayısı alanları boş değil, geri yüklenmiş olmalı.
     composeRule.onNodeWithText("30").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithText("22").performScrollTo().assertIsDisplayed()
+    db.close()
+  }
+
+  @Test
+  fun batakPanel_formSurvivesSaveableRestore() {
+    // Döndürme/süreç ölümü: ihaleci/teklif/koz/eller saveable durumdan
+    // geri gelmeli, sıfırlanmamalı.
+    val db = TestFixtures.inMemoryDb()
+    val viewModel = TestFixtures.viewModel(db)
+    val snapshot =
+      TestFixtures.snapshot(
+        type = GameType.BATAK,
+        config = mapOf("mode" to "ihale"),
+        totals = mapOf(1L to 0, 2L to 0, 3L to 0, 4L to 0),
+      )
+    // Süreç ölümü benzetimi: saveable kayıt defteri kaydedilip panel
+    // sökülür, yeni kayıt defteriyle (kayıtlı değerlerle) yeniden kurulur.
+    val firstRegistry = SaveableStateRegistry(restoredValues = null) { true }
+    val registryState = mutableStateOf<SaveableStateRegistry>(firstRegistry)
+    val showState = mutableStateOf(true)
+    composeRule.setContent {
+      CompositionLocalProvider(LocalSaveableStateRegistry provides registryState.value) {
+        TestTheme {
+          if (showState.value) {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+              BatakPanel(viewModel = viewModel, snapshot = snapshot, roundIndex = 1)
+            }
+          }
+        }
+      }
+    }
+
+    // İhaleci Ahmet, teklif 90, koz Kupa, Ahmet'in eli 3.
+    composeRule
+      .onAllNodesWithText("Ahmet")
+      .filterToOne(hasClickAction())
+      .performScrollTo()
+      .performClick()
+    composeRule.onNodeWithText("90").performScrollTo().performClick()
+    composeRule
+      .onNodeWithText(TestFixtures.string(R.string.suit_hearts))
+      .performScrollTo()
+      .performClick()
+    val increaseLabel =
+      TestFixtures.string(
+        R.string.stepper_increase_format,
+        "Ahmet " + TestFixtures.string(R.string.batak_hands_title),
+      )
+    repeat(3) {
+      composeRule.onNodeWithContentDescription(increaseLabel).performScrollTo().performClick()
+    }
+
+    val savedValues = firstRegistry.performSave()
+    composeRule.runOnIdle { showState.value = false }
+    composeRule.runOnIdle {
+      registryState.value = SaveableStateRegistry(restoredValues = savedValues) { true }
+      showState.value = true
+    }
+
+    composeRule
+      .onAllNodesWithText("Ahmet")
+      .filterToOne(hasClickAction())
+      .performScrollTo()
+      .assertIsSelected()
+    composeRule.onNodeWithText("90").performScrollTo().assertIsSelected()
+    composeRule
+      .onNodeWithText(TestFixtures.string(R.string.suit_hearts))
+      .performScrollTo()
+      .assertIsSelected()
+    // El sayısı 3 korunmuş: stepper değeri + önizleme satırı (ihaleci
+    // seçili, teklif 90, el 3 < 9: battı, el-kadar profilinde önizleme -9).
+    assertTrue(composeRule.onAllNodesWithText("3").fetchSemanticsNodes().isNotEmpty())
+    composeRule.onNodeWithText("-9").performScrollTo().assertIsDisplayed()
     db.close()
   }
 }

@@ -83,7 +83,11 @@ data class KutGameUiState(
   }
 }
 
-class KutGameViewModel(private val repository: KutGameRepository) : ViewModel() {
+class KutGameViewModel(
+  private val repository: KutGameRepository,
+  /** Oyun bitince çağrılır; widget tazelenir. */
+  private val onFinishedGamesChanged: () -> Unit = {},
+) : ViewModel() {
   private val _uiState = MutableStateFlow(KutGameUiState())
   val uiState: StateFlow<KutGameUiState> = _uiState
 
@@ -93,6 +97,7 @@ class KutGameViewModel(private val repository: KutGameRepository) : ViewModel() 
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
   private var penaltyJob: Job? = null
+  private var restoreJob: Job? = null
   private var startInProgress = false
 
   /**
@@ -222,7 +227,15 @@ class KutGameViewModel(private val repository: KutGameRepository) : ViewModel() 
   }
 
   fun deletePenalty(penaltyId: Long) {
-    viewModelScope.launch { repository.deletePenalty(penaltyId) }
+    // Ceza ekleme ile aynı guard: çift dokunma/silme yarışı tek işleme iner.
+    if (!penaltyGuard.tryAcquire()) return
+    viewModelScope.launch {
+      try {
+        repository.deletePenalty(penaltyId)
+      } finally {
+        penaltyGuard.release()
+      }
+    }
   }
 
   fun saveScores(
@@ -315,6 +328,7 @@ class KutGameViewModel(private val repository: KutGameRepository) : ViewModel() 
     viewModelScope.launch {
       try {
         repository.finishGame(state.sessionId)
+        onFinishedGamesChanged()
         roundGuard.release()
         onFinished()
       } catch (_: SQLiteConstraintException) {
@@ -325,34 +339,59 @@ class KutGameViewModel(private val repository: KutGameRepository) : ViewModel() 
     }
   }
 
+  /**
+   * Süreç ölümü sonrası alt ekranlar (görev seçimi/skor girişi/sonuç) boş
+   * ViewModel ile açılır; ekranlar bunu çağırıp aktif oyunu geri yükler.
+   * Zaten başlamışsa ya da geri yükleme sürüyorsa ikinci çağrı yok sayılır
+   * (sıralı modda çift tur açılmasını da engeller).
+   */
+  fun restoreIfNeeded() {
+    if (_uiState.value.started) return
+    restoreLatestActive {}
+  }
+
   fun restoreLatestActive(onRestored: () -> Unit) {
+    if (restoreJob?.isActive == true) return
     _uiState.update { it.copy(loading = true) }
-    viewModelScope.launch {
-      val snapshot = repository.loadLatestActiveSnapshot()
-      if (snapshot == null) {
-        _uiState.update { it.copy(loading = false) }
-        return@launch
+    restoreJob =
+      viewModelScope.launch {
+        try {
+          val snapshot = repository.loadLatestActiveSnapshot()
+          if (snapshot == null) {
+            _uiState.update { it.copy(loading = false) }
+            return@launch
+          }
+          restoreFromSnapshot(snapshot)
+          onRestored()
+        } catch (_: SQLiteConstraintException) {
+          // Sıralı modda tur zaten açılmışsa durumu yeniden okuyup tazele.
+          runCatching { repository.loadLatestActiveSnapshot()?.let { restoreFromSnapshot(it) } }
+        }
       }
-      restoreFromSnapshot(snapshot)
-      onRestored()
-    }
   }
 
   fun restoreGame(sessionId: Long, onRestored: () -> Unit) {
+    if (restoreJob?.isActive == true) return
     _uiState.update { it.copy(loading = true) }
-    viewModelScope.launch {
-      val snapshot = repository.loadSnapshot(sessionId)
-      if (snapshot == null) {
-        _uiState.update { it.copy(loading = false) }
-        return@launch
+    restoreJob =
+      viewModelScope.launch {
+        try {
+          val snapshot = repository.loadSnapshot(sessionId)
+          if (snapshot == null) {
+            _uiState.update { it.copy(loading = false) }
+            return@launch
+          }
+          restoreFromSnapshot(snapshot)
+          onRestored()
+        } catch (_: SQLiteConstraintException) {
+          runCatching { repository.loadSnapshot(sessionId)?.let { restoreFromSnapshot(it) } }
+        }
       }
-      restoreFromSnapshot(snapshot)
-      onRestored()
-    }
   }
 
   fun resetGameState() {
     penaltyJob?.cancel()
+    restoreJob?.cancel()
     _uiState.value = KutGameUiState()
   }
 

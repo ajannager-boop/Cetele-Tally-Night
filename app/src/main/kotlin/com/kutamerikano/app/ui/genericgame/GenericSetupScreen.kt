@@ -203,6 +203,7 @@ private fun AddPlayerDialog(
   var firstName by remember { mutableStateOf("") }
   var lastName by remember { mutableStateOf("") }
   var errorRes by remember { mutableStateOf<Int?>(null) }
+  var submitting by remember { mutableStateOf(false) }
   val scope = rememberCoroutineScope()
 
   AlertDialog(
@@ -237,17 +238,24 @@ private fun AddPlayerDialog(
     },
     confirmButton = {
       Button(
+        enabled = !submitting,
         onClick = {
+          if (submitting) return@Button
           val first = firstName.trim()
           val last = lastName.trim()
           if (first.isEmpty()) {
             errorRes = R.string.player_name_required
           } else {
+            submitting = true
             scope.launch {
-              if (isDuplicate(first, last)) {
-                errorRes = R.string.player_duplicate
-              } else {
-                onAdd(first, last)
+              try {
+                if (isDuplicate(first, last)) {
+                  errorRes = R.string.player_duplicate
+                } else {
+                  onAdd(first, last)
+                }
+              } finally {
+                submitting = false
               }
             }
           }

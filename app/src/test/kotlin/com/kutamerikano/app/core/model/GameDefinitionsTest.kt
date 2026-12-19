@@ -55,6 +55,42 @@ class GameDefinitionsTest {
   }
 
   @Test
+  fun winners_101AllEqualNoWinner() {
+    // Takımsız 101'de herkes eşitse (202-202) kazanan yoktur: boş küme.
+    // Sonuç başlığı bunu beraberlik sayar; istatistikte galibiyet yazılmaz
+    // (wins sayımı "id in winners" ile yapılır, boş kümede kimse sayılmaz).
+    val totals = mapOf(1L to 202, 2L to 202)
+    assertEquals(
+      emptySet<Long>(),
+      GameDefinitions.winners(
+        GameType.OKEY_101,
+        mapOf("mode" to "single", "lossRule" to "last1"),
+        listOf(1L, 2L),
+        totals,
+      ),
+    )
+    assertEquals(
+      emptySet<Long>(),
+      GameDefinitions.winners(
+        GameType.OKEY_101,
+        mapOf("mode" to "single", "lossRule" to "last2"),
+        listOf(1L, 2L),
+        totals,
+      ),
+    )
+    // Dört oyuncu da eşitse yine boş.
+    assertEquals(
+      emptySet<Long>(),
+      GameDefinitions.winners(
+        GameType.OKEY_101,
+        mapOf("mode" to "single", "lossRule" to "last1"),
+        listOf(1L, 2L, 3L, 4L),
+        mapOf(1L to 202, 2L to 202, 3L to 202, 4L to 202),
+      ),
+    )
+  }
+
+  @Test
   fun winners_teamsBySeatParity() {
     // Team 0 = seats 0,2 (ids 1,3); Team 1 = seats 1,3 (ids 2,4). Batak high wins.
     val totals = mapOf(1L to 50, 2L to 10, 3L to 60, 4L to 20)

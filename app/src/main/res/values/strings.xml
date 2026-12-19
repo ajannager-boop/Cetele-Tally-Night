@@ -541,6 +541,7 @@
     <string name="tools_dice_title">Zar</string>
     <string name="tools_dice_count">Zar sayısı</string>
     <string name="tools_roll">At</string>
+    <string name="tools_dice_value_format">Zar: %1$d</string>
     <string name="tools_coin_title">Yazı Tura</string>
     <string name="tools_coin_flip">Parayı At</string>
     <string name="tools_coin_heads">Yazı</string>
@@ -583,6 +584,8 @@
     <string name="widget_description">Son biten oyunun özeti</string>
     <string name="widget_no_game">Henüz bitmiş oyun yok</string>
     <string name="widget_winner_format">Kazanan: %1$s</string>
+    <string name="widget_preview_winner">Kazanan: Ayşe</string>
+    <string name="widget_preview_totals">Ayşe: 120\nMehmet: 85\nFatma: 60\nAli: 40</string>
     <string name="king_rights_choice_format">%1$s — Ceza hakkı: %2$d, Koz hakkı: %3$d</string>
     <string name="generic_score_chart_title">Skor Grafiği</string>
     <string name="batak_teams_partner_hint">Takım partnerin: %1$s (elim toplamı takıma göre hesaplanır)</string>

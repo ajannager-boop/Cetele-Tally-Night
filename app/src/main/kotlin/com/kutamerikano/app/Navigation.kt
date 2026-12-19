@@ -17,6 +17,7 @@ import com.kutamerikano.app.ui.games.GameSelectionScreen
 import com.kutamerikano.app.ui.guide.GuideScreen
 import com.kutamerikano.app.ui.profile.PlayerProfileScreen
 import com.kutamerikano.app.ui.tools.ToolsScreen
+import com.kutamerikano.app.ui.widget.ScoreWidgetProvider
 import com.kutamerikano.app.ui.genericgame.CustomGameCreateScreen
 import com.kutamerikano.app.ui.genericgame.CustomGamesListScreen
 import com.kutamerikano.app.ui.genericgame.GenericGameScreen
@@ -55,9 +56,19 @@ fun MainNavigation(
   val backStack = rememberNavBackStack(Main)
   val kutSetupViewModel: KutSetupViewModel =
     viewModel { KutSetupViewModel(playerRepository, customSeriesRepository) }
-  val kutGameViewModel: KutGameViewModel = viewModel { KutGameViewModel(kutGameRepository) }
+  val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+  val refreshWidget: () -> Unit = { ScoreWidgetProvider.requestUpdate(appContext) }
+  val kutGameViewModel: KutGameViewModel =
+    viewModel { KutGameViewModel(kutGameRepository, refreshWidget) }
   val genericGameViewModel: GenericGameViewModel =
-    viewModel { GenericGameViewModel(playerRepository, genericGameRepository, customGameRepository) }
+    viewModel {
+      GenericGameViewModel(
+        playerRepository,
+        genericGameRepository,
+        customGameRepository,
+        refreshWidget,
+      )
+    }
 
   /** Aynı ekranı üst üste eklemez (çift dokunma koruması). */
   fun push(key: NavKey) {
@@ -256,9 +267,18 @@ fun MainNavigation(
               popToRoot()
             },
             onRematch = {
-              val seatIds = kutGameViewModel.uiState.value.seatPlayerIds
+              // Seri/mod/ayarlar biten oyundan taşınır (sıfırlanmaz).
+              val finished = kutGameViewModel.uiState.value
               kutGameViewModel.resetGameState()
-              kutSetupViewModel.prepareRematch(seatIds)
+              kutSetupViewModel.prepareRematch(
+                seatOrderPlayerIds = finished.seatPlayerIds,
+                seriesId = finished.seriesId,
+                customSeriesId = finished.customSeriesId,
+                mode = finished.mode,
+                islerPenaltyPoints = finished.islerPenaltyPoints,
+                speakerBonusEnabled = finished.speakerBonusEnabled,
+                speakerBonusPoints = finished.speakerBonusPoints,
+              )
               popToRoot()
               push(KutSetupOptions)
             },

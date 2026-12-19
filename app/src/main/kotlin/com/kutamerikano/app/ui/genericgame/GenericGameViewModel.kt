@@ -73,6 +73,8 @@ class GenericGameViewModel(
   private val playerRepository: PlayerRepository,
   private val genericRepository: GenericGameRepository,
   private val customGameRepository: CustomGameRepository,
+  /** Biten oyunlar kümesi değişince (bitiş / bitmiş oyunu geri alma) çağrılır; widget tazelenir. */
+  private val onFinishedGamesChanged: () -> Unit = {},
 ) : ViewModel() {
 
   private val rawSetup = MutableStateFlow(GenericSetupUiState())
@@ -87,6 +89,9 @@ class GenericGameViewModel(
    */
   private val actionGuard = DoubleTapGuard()
   val actionInProgress: StateFlow<Boolean> = actionGuard.inProgress
+
+  /** Oyuncu ekleme çift dokunmada iki kayıt oluşturmasın (oyun guard'ından ayrı). */
+  private val createGuard = DoubleTapGuard()
 
   val setupState: StateFlow<GenericSetupUiState> =
     combine(playerRepository.players, rawSetup) { players, state ->
@@ -170,9 +175,14 @@ class GenericGameViewModel(
     playerRepository.isDuplicate(firstName, lastName)
 
   fun addPlayerAndSelect(firstName: String, lastName: String) {
+    if (!createGuard.tryAcquire()) return
     viewModelScope.launch {
-      val id = playerRepository.addPlayer(firstName, lastName)
-      togglePlayer(id, checked = true)
+      try {
+        val id = playerRepository.addPlayer(firstName, lastName)
+        togglePlayer(id, checked = true)
+      } finally {
+        createGuard.release()
+      }
     }
   }
 
@@ -273,9 +283,16 @@ class GenericGameViewModel(
   }
 
   fun deletePenalty(penaltyId: Long) {
+    // El kaydı/ceza ekleme ile aynı guard: silme + reload, süren yazmanın
+    // durumunu ezmesin; çift dokunma da tek silmeye iner.
+    if (!actionGuard.tryAcquire()) return
     viewModelScope.launch {
-      genericRepository.deletePenalty(penaltyId)
-      reload()
+      try {
+        genericRepository.deletePenalty(penaltyId)
+        reload()
+      } finally {
+        actionGuard.release()
+      }
     }
   }
 
@@ -318,6 +335,7 @@ class GenericGameViewModel(
         finishKingMade || shouldFinishAfterSave(reloaded)
       if (shouldFinish) {
         genericRepository.finishGame(reloaded.sessionId)
+        onFinishedGamesChanged()
         val finishedSnapshot = genericRepository.loadSnapshot(reloaded.sessionId)
         gameState.value =
           GenericGameUiState(
@@ -345,6 +363,7 @@ class GenericGameViewModel(
     viewModelScope.launch {
       try {
         genericRepository.finishGame(snapshot.sessionId)
+        onFinishedGamesChanged()
         val finishedSnapshot = genericRepository.loadSnapshot(snapshot.sessionId)
         gameState.value =
           GenericGameUiState(snapshot = finishedSnapshot, loading = false, finished = true)
@@ -390,7 +409,10 @@ class GenericGameViewModel(
             snapshot.config - GameDefinitions.KEY_KING_MADE_WINNER,
           )
         }
-        if (wasFinished) genericRepository.reopenSession(snapshot.sessionId)
+        if (wasFinished) {
+          genericRepository.reopenSession(snapshot.sessionId)
+          onFinishedGamesChanged()
+        }
         val reloaded = genericRepository.loadSnapshot(snapshot.sessionId)
         gameState.value =
           GenericGameUiState(snapshot = reloaded, loading = false, finished = false)

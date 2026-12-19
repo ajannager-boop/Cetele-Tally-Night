@@ -111,7 +111,8 @@ abstract class AppDatabase : RoomDatabase() {
           )
         }
       }
-    private val MIGRATION_4_5 =
+    // internal: migration instrumentation testinin gerçek Room açılışıyla kilitlemesi için.
+    internal val MIGRATION_4_5 =
       object : Migration(4, 5) {
         override fun migrate(db: SupportSQLiteDatabase) {
           // Soft-delete bayrağı; mevcut oyuncular arşivsiz başlar.

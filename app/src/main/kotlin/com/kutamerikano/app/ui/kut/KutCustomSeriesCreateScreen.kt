@@ -61,7 +61,8 @@ fun KutCustomSeriesCreateScreen(
   fun setSelectedKeys(keys: List<String>) {
     selectedKeysJoined = keys.joinToString(",")
   }
-  val canSave = name.trim().isNotEmpty() && selectedKeys.isNotEmpty()
+  var saving by remember { mutableStateOf(false) }
+  val canSave = !saving && name.trim().isNotEmpty() && selectedKeys.isNotEmpty()
 
   Scaffold(containerColor = Color.Transparent, 
     modifier = modifier,
@@ -69,6 +70,8 @@ fun KutCustomSeriesCreateScreen(
     bottomBar = {
       Button(
         onClick = {
+          if (saving) return@Button
+          saving = true
           viewModel.createCustomSeries(name.trim(), selectedKeys) { onSaved() }
         },
         enabled = canSave,

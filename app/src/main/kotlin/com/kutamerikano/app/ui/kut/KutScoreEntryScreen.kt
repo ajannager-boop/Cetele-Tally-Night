@@ -23,8 +23,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +41,9 @@ import com.kutamerikano.app.ui.design.BrandCard
 import com.kutamerikano.app.ui.design.adaptiveContent
 import com.kutamerikano.app.ui.design.GameFeedbackKind
 import com.kutamerikano.app.ui.design.rememberGameFeedback
+import com.kutamerikano.app.ui.rememberSaveableEnum
+import com.kutamerikano.app.ui.rememberSaveableFormValue
+import com.kutamerikano.app.ui.rememberSaveablePlayerMap
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
@@ -52,28 +53,36 @@ fun KutScoreEntryScreen(
   onSaved: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  if (!rememberKutGameRestored(viewModel, stringResource(R.string.kut_score_entry_title), onBack)) return
   val state by viewModel.uiState.collectAsStateWithLifecycle()
   val busy by viewModel.actionInProgress.collectAsStateWithLifecycle()
-  val roundKey = state.sessionId to state.roundIndex
-  var texts by remember(roundKey) {
-    mutableStateOf(
-      state.players.associate { player ->
-        player.id to (state.scoresThisRound[player.id]?.toString() ?: "")
-      }
-    )
+  // Form durumu döndürme/süreç ölümüne dayanıklı: anahtar oturuma bağlı,
+  // girdiler (oturum, el) değişince yeni el kayıtlı skorlarla/boş açılır.
+  val formInputs = arrayOf<Any?>(state.sessionId, state.roundIndex)
+  val texts = rememberSaveablePlayerMap(
+    key = "form-kut-${state.sessionId}-texts",
+    inputs = formInputs,
+  ) {
+    state.players.associate { player ->
+      player.id to (state.scoresThisRound[player.id]?.toString() ?: "")
+    }
   }
-  var showError by remember(roundKey) { mutableStateOf(false) }
+  var showError by rememberSaveableFormValue(
+    key = "form-kut-${state.sessionId}-showError",
+    inputs = formInputs,
+  ) { false }
   // Konuşan bonusu açıkken konuşanın durumu; düzenleme girişinde kayıtlı bonusdan
   // türetilir (bonus kalemi akışla geç gelirse seçim ona göre güncellenir).
   val existingSpeakerBonus = state.speakerBonusPointsFor(state.speakerPlayerId)
-  var speakerOutcome by remember(roundKey, existingSpeakerBonus) {
-    mutableStateOf(
-      when {
-        existingSpeakerBonus < 0 -> KutSpeakerOutcome.FINISHED
-        existingSpeakerBonus > 0 -> KutSpeakerOutcome.NOT_OPENED
-        else -> KutSpeakerOutcome.OPENED
-      }
-    )
+  var speakerOutcome by rememberSaveableEnum(
+    key = "form-kut-${state.sessionId}-speakerOutcome",
+    inputs = arrayOf<Any?>(state.sessionId, state.roundIndex, existingSpeakerBonus),
+  ) {
+    when {
+      existingSpeakerBonus < 0 -> KutSpeakerOutcome.FINISHED
+      existingSpeakerBonus > 0 -> KutSpeakerOutcome.NOT_OPENED
+      else -> KutSpeakerOutcome.OPENED
+    }
   }
   val feedback = rememberGameFeedback()
 
@@ -219,7 +228,7 @@ fun KutScoreEntryScreen(
               OutlinedTextField(
                 value = text,
                 onValueChange = { newValue ->
-                  texts = texts + (player.id to newValue)
+                  texts[player.id] = newValue
                   showError = false
                 },
                 singleLine = true,
@@ -234,7 +243,7 @@ fun KutScoreEntryScreen(
             ) {
               AssistChip(
                 onClick = {
-                  texts = texts + (player.id to "0")
+                  texts[player.id] = "0"
                   showError = false
                 },
                 label = { Text(stringResource(R.string.kut_finished_quick)) },

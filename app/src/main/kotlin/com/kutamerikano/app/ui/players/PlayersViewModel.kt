@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.kutamerikano.app.core.data.Player
 import com.kutamerikano.app.core.data.PlayerRepository
 import java.util.Locale
+import com.kutamerikano.app.ui.DoubleTapGuard
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -20,6 +21,9 @@ data class PlayersUiState(
 
 class PlayersViewModel(private val repository: PlayerRepository) : ViewModel() {
   private val query = MutableStateFlow("")
+
+  /** Ekle/güncelle/sil çift dokunmada iki kez çalışmasın. */
+  private val writeGuard = DoubleTapGuard()
 
   val uiState: StateFlow<PlayersUiState> =
     combine(repository.players, query) { list, text ->
@@ -42,16 +46,35 @@ class PlayersViewModel(private val repository: PlayerRepository) : ViewModel() {
     repository.isDuplicate(firstName, lastName, excludeId)
 
   fun addPlayer(firstName: String, lastName: String) {
-    viewModelScope.launch { repository.addPlayer(firstName, lastName) }
+    if (!writeGuard.tryAcquire()) return
+    viewModelScope.launch {
+      try {
+        repository.addPlayer(firstName, lastName)
+      } finally {
+        writeGuard.release()
+      }
+    }
   }
 
   fun updatePlayer(player: Player, firstName: String, lastName: String) {
+    if (!writeGuard.tryAcquire()) return
     viewModelScope.launch {
-      repository.updatePlayer(player.copy(firstName = firstName, lastName = lastName))
+      try {
+        repository.updatePlayer(player.copy(firstName = firstName, lastName = lastName))
+      } finally {
+        writeGuard.release()
+      }
     }
   }
 
   fun deletePlayer(player: Player) {
-    viewModelScope.launch { repository.deletePlayer(player) }
+    if (!writeGuard.tryAcquire()) return
+    viewModelScope.launch {
+      try {
+        repository.deletePlayer(player)
+      } finally {
+        writeGuard.release()
+      }
+    }
   }
 }

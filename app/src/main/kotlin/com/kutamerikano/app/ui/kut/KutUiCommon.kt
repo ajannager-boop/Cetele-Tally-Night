@@ -1,6 +1,11 @@
 package com.kutamerikano.app.ui.kut
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -19,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kutamerikano.app.R
 import com.kutamerikano.app.core.data.Player
 import com.kutamerikano.app.games.kut.KutEngine
@@ -67,3 +73,38 @@ fun kutPenaltyLabel(typeKey: String, storedLabel: String): String =
     KutEngine.SPEAKER_BONUS_TYPE_KEY -> stringResource(R.string.kut_speaker_bonus_title)
     else -> storedLabel
   }
+
+/**
+ * Küt alt ekranları için süreç ölümü koruması: oyun durumu boşsa aktif oyun
+ * geri yüklenene kadar yükleniyor (aktif oyun yoksa bilgi) gösterilir ve
+ * asıl içerik hiç çizilmez. Böylece boş görev/skor ekranı açılmaz; skor
+ * formunun saveable durumu da yanlış (0) oturum anahtarıyla ezilmez.
+ *
+ * @return true ise içerik çizilebilir.
+ */
+@Composable
+fun rememberKutGameRestored(viewModel: KutGameViewModel, title: String, onBack: () -> Unit): Boolean {
+  val state = viewModel.uiState.collectAsStateWithLifecycle().value
+  LaunchedEffect(Unit) { viewModel.restoreIfNeeded() }
+  if (state.started) return true
+  Scaffold(
+    containerColor = Color.Transparent,
+    topBar = { KutTopBar(title = title, onBack = onBack) },
+  ) { innerPadding ->
+    if (state.loading) {
+      com.kutamerikano.app.ui.design.BrandLoading(modifier = Modifier.padding(innerPadding))
+    } else {
+      Box(
+        modifier = Modifier.fillMaxSize().padding(innerPadding),
+        contentAlignment = androidx.compose.ui.Alignment.Center,
+      ) {
+        Text(
+          stringResource(R.string.kut_task_not_selected),
+          style = MaterialTheme.typography.bodyLarge,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+    }
+  }
+  return false
+}

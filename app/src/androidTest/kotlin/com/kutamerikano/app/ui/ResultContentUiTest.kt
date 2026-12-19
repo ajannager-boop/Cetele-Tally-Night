@@ -74,6 +74,56 @@ class ResultContentUiTest {
   }
 
   @Test
+  fun okey101AllEqual_showsTieTitleNotWinner() {
+    // Takımsız 101, 202-202: winners() boş küme döner; başlık "Kazanan"
+    // değil "Beraberlik" olmalı.
+    val snapshot =
+      TestFixtures.snapshot(
+        type = GameType.OKEY_101,
+        config = mapOf("mode" to "single", "lossRule" to "last1"),
+        totals = mapOf(1L to 202, 2L to 202),
+      )
+    composeRule.setContent {
+      TestTheme {
+        GenericResultContent(
+          snapshot = snapshot,
+          kingMade = false,
+          onHome = {},
+          onRematch = {},
+        )
+      }
+    }
+
+    composeRule.onNodeWithText(TestFixtures.string(R.string.kut_tie_title)).assertIsDisplayed()
+    composeRule.onNodeWithText(TestFixtures.string(R.string.kut_winner_title)).assertDoesNotExist()
+  }
+
+  @Test
+  fun pairedBatakTie_showsTieTitle() {
+    // Eşli Batak takım toplamları eşit (75-75): iki takım da kazanan
+    // kümesinde; başlık beraberlik olmalı.
+    val snapshot =
+      TestFixtures.snapshot(
+        type = GameType.BATAK,
+        config = mapOf("mode" to "esli"),
+        totals = mapOf(1L to 40, 2L to 40, 3L to 35, 4L to 35),
+      )
+    composeRule.setContent {
+      TestTheme {
+        GenericResultContent(
+          snapshot = snapshot,
+          kingMade = false,
+          onHome = {},
+          onRematch = {},
+        )
+      }
+    }
+
+    composeRule.onNodeWithText(TestFixtures.string(R.string.kut_tie_title)).assertIsDisplayed()
+    composeRule.onNodeWithText(TestFixtures.string(R.string.kut_winner_title)).assertDoesNotExist()
+  }
+
+  @Test
   fun pairedBatak_showsTeamCardsWithTeamTotals() {
     // Koltuk sırası 1,2,3,4: Takım 1 = 1+3 = 75, Takım 2 = 2+4 = 15.
     val snapshot =

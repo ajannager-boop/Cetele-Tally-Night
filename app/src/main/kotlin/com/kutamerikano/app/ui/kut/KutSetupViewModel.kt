@@ -8,6 +8,7 @@ import com.kutamerikano.app.core.data.Player
 import com.kutamerikano.app.core.data.PlayerRepository
 import com.kutamerikano.app.games.kut.KutEngine
 import com.kutamerikano.app.games.kut.KutMode
+import com.kutamerikano.app.ui.DoubleTapGuard
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -45,11 +46,41 @@ data class KutSetupUiState(
     get() = customSeries.firstOrNull { it.id == selectedCustomSeriesId }
 }
 
+/**
+ * Rövanş kurulumu: oyuncular/koltuklar biten oyundan, seri (hazır ya da özel),
+ * mod ve ceza/bonus ayarları da biten oyunun ayarlarından taşınır; yalnızca
+ * ilk konuşan koltuk sırasının başına döner. Saf fonksiyon (birim testli).
+ */
+fun rematchSetupState(
+  current: KutSetupUiState,
+  seatOrderPlayerIds: List<Long>,
+  seriesId: Int,
+  customSeriesId: Long?,
+  mode: KutMode,
+  islerPenaltyPoints: Int,
+  speakerBonusEnabled: Boolean,
+  speakerBonusPoints: Int,
+): KutSetupUiState =
+  current.copy(
+    selectedIds = seatOrderPlayerIds,
+    seatOrder = seatOrderPlayerIds,
+    firstSpeakerPlayerId = seatOrderPlayerIds.firstOrNull(),
+    seriesId = seriesId,
+    selectedCustomSeriesId = customSeriesId,
+    mode = mode,
+    islerPenaltyPoints = islerPenaltyPoints,
+    speakerBonusEnabled = speakerBonusEnabled,
+    speakerBonusPoints = speakerBonusPoints,
+  )
+
 class KutSetupViewModel(
   private val playerRepository: PlayerRepository,
   private val customSeriesRepository: CustomSeriesRepository,
 ) : ViewModel() {
   private val rawState = MutableStateFlow(KutSetupUiState())
+
+  /** Oyuncu/özel seri ekleme çift dokunmada iki kayıt oluşturmasın. */
+  private val createGuard = DoubleTapGuard()
 
   val uiState: StateFlow<KutSetupUiState> =
     combine(playerRepository.players, rawState, customSeriesRepository.observeCustomSeries()) { players, state, customs ->
@@ -90,10 +121,15 @@ class KutSetupViewModel(
   }
 
   fun createCustomSeries(name: String, taskKeys: List<String>, onCreated: (Long) -> Unit) {
+    if (!createGuard.tryAcquire()) return
     viewModelScope.launch {
-      val id = customSeriesRepository.create(name, taskKeys)
-      rawState.update { it.copy(selectedCustomSeriesId = id) }
-      onCreated(id)
+      try {
+        val id = customSeriesRepository.create(name, taskKeys)
+        rawState.update { it.copy(selectedCustomSeriesId = id) }
+        onCreated(id)
+      } finally {
+        createGuard.release()
+      }
     }
   }
 
@@ -151,21 +187,36 @@ class KutSetupViewModel(
     playerRepository.isDuplicate(firstName, lastName)
 
   fun addPlayerAndSelect(firstName: String, lastName: String) {
+    if (!createGuard.tryAcquire()) return
     viewModelScope.launch {
-      val id = playerRepository.addPlayer(firstName, lastName)
-      togglePlayer(id, checked = true)
+      try {
+        val id = playerRepository.addPlayer(firstName, lastName)
+        togglePlayer(id, checked = true)
+      } finally {
+        createGuard.release()
+      }
     }
   }
 
-  fun prepareRematch(seatOrderPlayerIds: List<Long>) {
+  fun prepareRematch(
+    seatOrderPlayerIds: List<Long>,
+    seriesId: Int,
+    customSeriesId: Long?,
+    mode: KutMode,
+    islerPenaltyPoints: Int,
+    speakerBonusEnabled: Boolean,
+    speakerBonusPoints: Int,
+  ) {
     rawState.update {
-      it.copy(
-        selectedIds = seatOrderPlayerIds,
-        seatOrder = seatOrderPlayerIds,
-        firstSpeakerPlayerId = seatOrderPlayerIds.firstOrNull(),
-        seriesId = 1,
-        selectedCustomSeriesId = null,
-        mode = KutMode.SELECTABLE,
+      rematchSetupState(
+        current = it,
+        seatOrderPlayerIds = seatOrderPlayerIds,
+        seriesId = seriesId,
+        customSeriesId = customSeriesId,
+        mode = mode,
+        islerPenaltyPoints = islerPenaltyPoints,
+        speakerBonusEnabled = speakerBonusEnabled,
+        speakerBonusPoints = speakerBonusPoints,
       )
     }
   }

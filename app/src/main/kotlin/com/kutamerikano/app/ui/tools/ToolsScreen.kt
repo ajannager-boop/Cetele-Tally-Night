@@ -2,6 +2,8 @@ package com.kutamerikano.app.ui.tools
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -50,6 +52,8 @@ import androidx.compose.material.icons.rounded.Toll
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 
 @Composable
 fun ToolsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
@@ -122,6 +126,7 @@ private fun SectionCard(
 
 @Composable
 private fun DiceFace(value: Int) {
+  val description = stringResource(R.string.tools_dice_value_format, value)
   val pips =
     when (value) {
       1 -> listOf(4)
@@ -134,6 +139,7 @@ private fun DiceFace(value: Int) {
   Box(
     modifier =
       Modifier.size(56.dp)
+        .semantics { contentDescription = description }
         .clip(RoundedCornerShape(14.dp))
         .background(com.kutamerikano.app.ui.theme.BrandCream)
         .border(1.dp, com.kutamerikano.app.ui.theme.BrandGold, RoundedCornerShape(14.dp))
@@ -162,6 +168,7 @@ private fun DiceFace(value: Int) {
   }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DiceSection() {
   var count by remember { mutableIntStateOf(2) }
@@ -174,7 +181,13 @@ private fun DiceSection() {
       onSelect = { count = it.toIntOrNull() ?: 2 },
     )
     if (results.isNotEmpty()) {
-      Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      // 6 zar dar ekranda/yatayda iki sütunlu kartta taşmasın: sığmayan
+      // zar alt satıra sarılır (sabit Row taşıyordu).
+      FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
         results.forEach { DiceFace(it) }
       }
     }

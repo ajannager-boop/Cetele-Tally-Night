@@ -284,17 +284,22 @@ fun GameGlyph(game: GameType, modifier: Modifier = Modifier, tint: Color = Brand
   }
 }
 
-/** Oyuncu avatarı: isim baş harfleri, oyuncuya özel degrade squircle üzerinde. */
+/**
+ * Oyuncu avatarı: isim baş harfleri, oyuncuya özel degrade squircle üzerinde.
+ * Baş harfler BrandCream; degrade uçlarının ikisi de krem metinle en az
+ * 4.5:1 (WCAG AA, normal metin) kontrast verir — açık uçlar bu yüzden
+ * marka renklerinin koyulaştırılmış tonlarıdır (birim testle doğrulanır).
+ */
 val avatarGradients =
   listOf(
-    Color(0xFF0B4A24) to Color(0xFF12A150),
-    Color(0xFF8F6B14) to BrandGold,
-    BrandTea to BrandTeaLight,
-    Color(0xFF0E5A6E) to Color(0xFF1B9AAA),
-    Color(0xFF3B2E6E) to Color(0xFF7C6BD9),
-    Color(0xFF6E2E4A) to Color(0xFFD96B9A),
-    Color(0xFF14532D) to BrandMint,
-    Color(0xFF37474F) to Color(0xFF90A4AE),
+    Color(0xFF0B4A24) to Color(0xFF0E7A3C),
+    Color(0xFF6E520E) to Color(0xFF8A650F),
+    BrandTea to Color(0xFFB44A1F),
+    Color(0xFF0E5A6E) to Color(0xFF14707E),
+    Color(0xFF3B2E6E) to Color(0xFF5F4FC4),
+    Color(0xFF6E2E4A) to Color(0xFFB23A6E),
+    Color(0xFF14532D) to Color(0xFF1E7A4C),
+    Color(0xFF37474F) to Color(0xFF546E7A),
   )
 
 @Composable

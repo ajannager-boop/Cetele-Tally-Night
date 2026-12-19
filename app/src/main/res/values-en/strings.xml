@@ -541,6 +541,7 @@
     <string name="tools_dice_title">Dice</string>
     <string name="tools_dice_count">Number of dice</string>
     <string name="tools_roll">Roll</string>
+    <string name="tools_dice_value_format">Dice: %1$d</string>
     <string name="tools_coin_title">Coin Flip</string>
     <string name="tools_coin_flip">Flip</string>
     <string name="tools_coin_heads">Heads</string>
@@ -583,6 +584,8 @@
     <string name="widget_description">Latest finished game summary</string>
     <string name="widget_no_game">No finished games yet</string>
     <string name="widget_winner_format">Winner: %1$s</string>
+    <string name="widget_preview_winner">Winner: Ayşe</string>
+    <string name="widget_preview_totals">Ayşe: 120\nMehmet: 85\nFatma: 60\nAli: 40</string>
     <string name="king_rights_choice_format">%1$s — Penalty games left: %2$d, Trump games left: %3$d</string>
     <string name="generic_score_chart_title">Score Chart</string>
     <string name="batak_teams_partner_hint">Partner: %1$s (trick totals are combined per team)</string>

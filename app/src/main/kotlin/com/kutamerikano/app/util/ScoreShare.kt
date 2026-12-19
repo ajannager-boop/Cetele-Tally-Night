@@ -21,6 +21,21 @@ import java.text.DateFormat
 import java.util.Date
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Kazanan satırı: boş kazanan kümesi (örn. 101 Okey'de herkes eşit)
+ * "Kazanan: " boşluğu yerine beraberlik gösterir. Saf fonksiyon (testli).
+ */
+internal fun shareWinnerLine(winnerNames: String, winnerFormat: String, tieText: String): String =
+  if (winnerNames.isBlank()) tieText else String.format(winnerFormat, winnerNames)
+
+/** Paylaşım sürerken ikinci dokunma ikinci seçici açmasın. */
+private val shareInProgress = AtomicBoolean(false)
 
 /** Sonuç ekranındaki skor tablosunu görsel olarak çizip WhatsApp/Instagram vb. ile paylaşır. */
 fun shareScoreSnapshot(
@@ -38,37 +53,47 @@ fun shareScoreSnapshot(
 }
 
 private fun shareSnapshot(context: Context, snapshot: GenericSessionSnapshot) {
-  val bitmap = buildScoreBitmap(context, snapshot)
-  // Görsel, FileProvider kapsamı dar tutulabilsin diye cache altında
-  // yalnızca paylaşım için ayrılmış alt klasöre yazılır (file_paths.xml).
-  val dir = File(context.cacheDir, "shared_scores").apply { mkdirs() }
-  val file = File(dir, "score_${snapshot.sessionId}_${System.currentTimeMillis()}.png")
-  try {
-    FileOutputStream(file).use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
-    val uri: Uri =
-      FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
-    val intent =
-      Intent(Intent.ACTION_SEND).apply {
-        type = "image/png"
-        putExtra(Intent.EXTRA_STREAM, uri)
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+  if (!shareInProgress.compareAndSet(false, true)) return
+  // Bitmap çizimi + PNG yazımı ana thread'i kilitlemesin: arka planda yapılır,
+  // seçici ana thread'de açılır. Uygulama context'i kullanıldığı için
+  // NEW_TASK bayrağı gerekir.
+  val appContext = context.applicationContext
+  CoroutineScope(Dispatchers.Default).launch {
+    try {
+      val intent =
+        try {
+          val bitmap = buildScoreBitmap(appContext, snapshot)
+          // Görsel, FileProvider kapsamı dar tutulabilsin diye cache altında
+          // yalnızca paylaşım için ayrılmış alt klasöre yazılır (file_paths.xml).
+          val dir = File(appContext.cacheDir, "shared_scores").apply { mkdirs() }
+          val file = File(dir, "score_${snapshot.sessionId}_${System.currentTimeMillis()}.png")
+          FileOutputStream(file).use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
+          val uri: Uri =
+            FileProvider.getUriForFile(appContext, appContext.packageName + ".fileprovider", file)
+          Intent(Intent.ACTION_SEND).apply {
+            type = "image/png"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+          }
+        } catch (_: Exception) {
+          Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, buildScoreText(appContext, snapshot))
+          }
+        }
+      val chooser =
+        Intent.createChooser(intent, appContext.getString(R.string.share_chooser_title))
+          .apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+          }
+      withContext(Dispatchers.Main) {
+        runCatching { appContext.startActivity(chooser) }
       }
-    val chooser =
-      Intent.createChooser(intent, context.getString(com.kutamerikano.app.R.string.share_chooser_title))
-        .apply { addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-    context.startActivity(chooser)
-  } catch (_: Exception) {
-    val text = buildScoreText(context, snapshot)
-    val fallback =
-      Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_TEXT, text)
-      }
-    runCatching {
-      context.startActivity(Intent.createChooser(fallback, context.getString(com.kutamerikano.app.R.string.share_chooser_title)))
+      // Dosya cache'te kalır; alıcı uygulama seçimi sırasında okuyabilsin diye silmiyoruz.
+    } finally {
+      shareInProgress.set(false)
     }
   }
-  // Dosya cache'te kalır; alıcı uygulama seçimi sırasında okuyabilsin diye silmiyoruz.
 }
 
 private fun buildScoreText(context: Context, snapshot: GenericSessionSnapshot): String {
@@ -82,9 +107,13 @@ private fun buildScoreText(context: Context, snapshot: GenericSessionSnapshot): 
   return buildString {
     appendLine(title)
     shareDateText(context, snapshot)?.let { appendLine(it) }
-    if (winnerNames.isNotBlank()) {
-      appendLine(context.getString(R.string.share_winner_format, winnerNames))
-    }
+    appendLine(
+      shareWinnerLine(
+        winnerNames,
+        context.getString(R.string.share_winner_format, "%1\$s"),
+        context.getString(R.string.kut_tie_title),
+      )
+    )
     appendLine("────")
     ranking.forEach { playerId ->
       val name = snapshot.playersSeatOrder.firstOrNull { it.id == playerId }?.fullName ?: "?"
@@ -183,15 +212,18 @@ private fun buildScoreBitmap(context: Context, snapshot: GenericSessionSnapshot)
     typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
   }
   var metaY = 190f
-  if (winnerNames.isNotBlank()) {
-    canvas.drawText(
-      "🏆 " + context.getString(R.string.share_winner_format, winnerNames),
-      60f,
-      metaY,
-      metaPaint,
-    )
-    metaY += 58f
-  }
+  canvas.drawText(
+    "🏆 " +
+      shareWinnerLine(
+        winnerNames,
+        context.getString(R.string.share_winner_format, "%1\$s"),
+        context.getString(R.string.kut_tie_title),
+      ),
+    60f,
+    metaY,
+    metaPaint,
+  )
+  metaY += 58f
   dateText?.let {
     val datePaint = Paint().apply {
       color = cream

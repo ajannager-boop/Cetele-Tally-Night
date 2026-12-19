@@ -44,6 +44,7 @@ fun KutTaskSelectionScreen(
   onTaskSelected: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  if (!rememberKutGameRestored(viewModel, stringResource(R.string.kut_task_selection_title), onBack)) return
   val state by viewModel.uiState.collectAsStateWithLifecycle()
   val busy by viewModel.actionInProgress.collectAsStateWithLifecycle()
   val series = KutSeries(id = state.seriesId, taskKeys = state.taskKeys)
