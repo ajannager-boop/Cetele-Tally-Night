@@ -12,7 +12,7 @@
     <string name="home_statistics_sub">Oyuncu ve oyun istatistikleri</string>
     <string name="home_settings">Ayarlar</string>
     <string name="home_settings_sub">Dil, tema ve uygulama ayarları</string>
-    <string name="home_footer">Çetele · Skor Defteri v1.0.0</string>
+    <string name="home_footer">Çetele · Skor Defteri v1.0.1</string>
     <plurals name="players_count">
         <item quantity="one">%d Oyuncu</item>
         <item quantity="other">%d Oyuncu</item>
@@ -91,7 +91,7 @@
     <string name="settings_keep_screen">Ekranı Açık Tut</string>
     <string name="settings_keep_screen_sub">Oyun sırasında ekran kararmaz</string>
     <string name="settings_about">Hakkında</string>
-    <string name="settings_version">Sürüm 1.0.0</string>
+    <string name="settings_version">Sürüm 1.0.1</string>
 
     <string name="home_continue_title">Devam Eden Oyun</string>
     <string name="home_continue_sub">Yarım kalan Küt oyununa devam et</string>

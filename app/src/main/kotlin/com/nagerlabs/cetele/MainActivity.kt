@@ -8,7 +8,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
@@ -96,6 +100,12 @@ class MainActivity : ComponentActivity() {
                 FeedbackSettings(sound = settings.sound, vibration = settings.vibration)
             ) {
               BrandBackground {
+                // Edge-to-edge: keep bottom bars/FABs/snackbars above the
+                // system navigation bar on every screen.
+                Box(
+                  modifier =
+                    Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars)
+                ) {
                 MainNavigation(
                   playerRepository = playerRepository,
                   kutGameRepository = kutGameRepository,
@@ -105,6 +115,7 @@ class MainActivity : ComponentActivity() {
                   customGameRepository = customGameRepository,
                   onLanguageApplied = { recreate() },
                 )
+                }
               }
             }
           }
