@@ -41,10 +41,10 @@ if (!hasSigningConfig && !allowUnsignedRelease) {
 }
 
 android {
-  namespace = "com.kutamerikano.app"
+  namespace = "com.nagerlabs.cetele"
   compileSdk = 37
   defaultConfig {
-    applicationId = "com.kutamerikano.app"
+    applicationId = "com.nagerlabs.cetele"
     minSdk = 24
     targetSdk = 37
     versionCode = 1

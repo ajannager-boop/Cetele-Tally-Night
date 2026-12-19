@@ -6,7 +6,7 @@
   Uygulama verisi hassas bilgi içermez (oyuncu adları, oyun skorları, ayarlar);
   kullanıcının oyun geçmişi yeni cihazda geri gelsin diye yedeklenir.
   Yedeklenenler:
-    - database/  : Room veritabanı (kutamerikano.db ve WAL/journal dosyaları)
+    - database/  : Room veritabanı (cetele.db ve WAL/journal dosyaları)
     - file/datastore/settings.preferences_pb : DataStore ayarları
     - sharedpref/settings.xml : dil tercihi
   Yedeklenmeyenler: cache (paylaşım görselleri vb. geçici dosyalar) —
