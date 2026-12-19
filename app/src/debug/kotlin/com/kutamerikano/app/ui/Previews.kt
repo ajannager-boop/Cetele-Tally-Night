@@ -57,6 +57,8 @@ import com.kutamerikano.app.R
 import com.kutamerikano.app.core.data.Player
 import com.kutamerikano.app.games.batak.BatakEngine
 import com.kutamerikano.app.ui.design.BrandCard
+import com.kutamerikano.app.core.model.GameDefinitions
+import com.kutamerikano.app.ui.genericgame.GenericOptions
 import com.kutamerikano.app.ui.genericgame.OptionChips
 import com.kutamerikano.app.ui.genericgame.PlayerChips
 import com.kutamerikano.app.ui.genericgame.Stepper
@@ -604,6 +606,35 @@ private fun StoreBatakPreview() {
               }
             }
           }
+        }
+      }
+    }
+  }
+}
+
+@Preview(name = "King Setup TR", locale = "tr", widthDp = 390, heightDp = 844, showBackground = true)
+@Composable
+private fun KingSetupPreview() {
+  KutAppTheme(darkTheme = true) {
+    BrandBackground {
+      LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        item {
+          Text(
+            "King kurulum",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+          )
+        }
+        item {
+          GenericOptions(
+            type = GameType.KING,
+            config = GameDefinitions.defaultsFor(GameType.KING),
+            onChange = { _, _ -> },
+          )
         }
       }
     }

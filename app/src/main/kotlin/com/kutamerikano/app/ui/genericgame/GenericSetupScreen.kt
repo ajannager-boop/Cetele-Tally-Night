@@ -4,7 +4,6 @@ import com.kutamerikano.app.ui.design.adaptiveContent
 import com.kutamerikano.app.ui.design.dialogMaxWidth
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -263,6 +262,7 @@ private fun AddPlayerDialog(
   )
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun OptionChips(
   title: String,
@@ -272,9 +272,11 @@ internal fun OptionChips(
 ) {
   Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
     Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-    Row(
-      modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+    // Yatay kaydırma yerine alt satıra sar: uzun etiketler (King Made Rule
+    // gibi) kırpılmaz, seçili seçenek her zaman görünür.
+    androidx.compose.foundation.layout.FlowRow(
       horizontalArrangement = Arrangement.spacedBy(8.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       options.forEach { (key, label) ->
         val selected = key == selectedKey
@@ -353,7 +355,7 @@ private fun PointStepperRow(label: String, value: Int, range: IntRange, onChange
 }
 
 @Composable
-private fun GenericOptions(
+internal fun GenericOptions(
   type: GameType,
   config: Map<String, String>,
   onChange: (String, String) -> Unit,
@@ -728,7 +730,10 @@ private fun GenericOptions(
                   R.string.batak_zero_fixed,
                   config["zeroFixedPoints"]?.toIntOrNull() ?: 10 * batakScale,
                 ),
-              BatakEngine.ZERO_BID to stringResource(R.string.batak_zero_bid),
+              // Dinamik birim örneği: 80 ihalede ceza el-kadar profilde −8,
+              // 10 katı profilde −80 (hesap değişmez, etiket netleşir).
+              BatakEngine.ZERO_BID to
+                stringResource(R.string.batak_zero_bid_format, 8 * batakScale),
               BatakEngine.ZERO_OFF to stringResource(R.string.kut_off),
             ),
           selectedKey = batakZeroMode,

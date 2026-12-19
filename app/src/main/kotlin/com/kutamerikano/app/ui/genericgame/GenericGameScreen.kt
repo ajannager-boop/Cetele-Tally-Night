@@ -187,6 +187,7 @@ fun GenericGameScreen(
           onHome = onExitHome,
           onRematch = { viewModel.rematch {} },
           rematchEnabled = !busy,
+          onUndo = { viewModel.undoLastHand() },
           modifier = Modifier.padding(innerPadding),
         )
       }
@@ -447,7 +448,7 @@ private fun GenericActiveContent(
       modifier = Modifier.dialogMaxWidth(),
       onDismissRequest = { confirmFinish = false },
       title = { Text(stringResource(R.string.generic_finish_now)) },
-      text = { Text(stringResource(R.string.kut_finish_game)) },
+      text = { Text(stringResource(R.string.generic_finish_confirm_message)) },
       confirmButton = {
         TextButton(
           onClick = {
@@ -688,6 +689,48 @@ private fun PenaltiesSection(
 
 /* ------------------------------- Paneller ------------------------------- */
 
+/**
+ * Geri alınan el bu oturumun bu eline aitse giriş durumunu döndürür;
+ * paneller alanlarını bununla başlatır (undo sonrası giriş boşalmaz).
+ */
+@Composable
+private fun restoredFor(
+  viewModel: GenericGameViewModel,
+  snapshot: GenericSessionSnapshot,
+  roundIndex: Int,
+): RestoredHand? {
+  val restored by viewModel.restoredHand.collectAsStateWithLifecycle()
+  return restored?.takeIf { it.sessionId == snapshot.sessionId && it.roundIndex == roundIndex }
+}
+
+/** Pişti "sides" meta'sını taraf girişlerine çevirir (undo geri yükleme). */
+private fun parsePistiSides(raw: String?, sideCount: Int): List<PistiEngine.SideInput> {
+  if (raw.isNullOrBlank()) return emptyList()
+  return raw.split(";").mapNotNull { part ->
+    val body = part.substringAfter("=", "")
+    val fields = body.split(":")
+    if (fields.size < 8) return@mapNotNull null
+    PistiEngine.SideInput(
+      pistiCount = fields[0].toIntOrNull() ?: 0,
+      valePistiCount = fields[1].toIntOrNull() ?: 0,
+      aceCount = fields[2].toIntOrNull() ?: 0,
+      jackCount = fields[3].toIntOrNull() ?: 0,
+      hasSinek2 = fields[4] == "1",
+      hasKaro10 = fields[5] == "1",
+      mostCards = fields[6] == "1",
+      cardsTaken = fields.getOrNull(8)?.toIntOrNull(),
+    )
+  }.take(sideCount)
+}
+
+/** "id:değer,id:değer" meta alanını haritaya çevirir. */
+private fun parseIdValueMap(raw: String?): Map<Long, String> =
+  raw.orEmpty().split(",").mapNotNull { part ->
+    val pieces = part.split(":", limit = 2)
+    if (pieces.size != 2) null
+    else pieces[0].toLongOrNull()?.let { it to pieces[1] }
+  }.toMap()
+
 @Composable
 private fun SimpleScorePanel(
   viewModel: GenericGameViewModel,
@@ -773,8 +816,11 @@ private fun SimpleScorePanel(
 private fun CustomScorePanel(viewModel: GenericGameViewModel, snapshot: GenericSessionSnapshot, roundIndex: Int) {
   val players = snapshot.playersSeatOrder
   val quick = GameDefinitions.quickScoreButtons(snapshot.config)
-  val texts = remember(roundIndex) {
-    mutableStateMapOf<Long, String>().apply { players.forEach { put(it.id, "") } }
+  val restored = restoredFor(viewModel, snapshot, roundIndex)
+  val texts = remember(roundIndex, restored?.token) {
+    mutableStateMapOf<Long, String>().apply {
+      players.forEach { put(it.id, restored?.scoresByPlayerId?.get(it.id)?.toString() ?: "") }
+    }
   }
   val busy by viewModel.actionInProgress.collectAsStateWithLifecycle()
   val scoresValid = players.all { parseManualScore(texts[it.id] ?: "") != null }
@@ -843,16 +889,29 @@ private fun CustomScorePanel(viewModel: GenericGameViewModel, snapshot: GenericS
 private fun Okey101Panel(viewModel: GenericGameViewModel, snapshot: GenericSessionSnapshot, roundIndex: Int) {
   val busy by viewModel.actionInProgress.collectAsStateWithLifecycle()
   val players = snapshot.playersSeatOrder
-  var finisherId by remember(roundIndex) { mutableStateOf<Long?>(null) }
-  var finishType by remember(roundIndex) { mutableStateOf(TileOkeyScoring.FINISH_NORMAL) }
-  val statusByPlayer = remember(roundIndex) {
-    mutableStateMapOf<Long, String>().apply { players.forEach { put(it.id, TileOkeyScoring.STATUS_NOT_OPEN) } }
+  val restored = restoredFor(viewModel, snapshot, roundIndex)
+  val restoredMeta = restored?.meta.orEmpty()
+  var finisherId by remember(roundIndex, restored?.token) {
+    mutableStateOf(restoredMeta["finisher"]?.toLongOrNull())
   }
-  val remainingByPlayer = remember(roundIndex) {
-    mutableStateMapOf<Long, String>().apply { players.forEach { put(it.id, "0") } }
+  var finishType by remember(roundIndex, restored?.token) {
+    mutableStateOf(restoredMeta["finishType"] ?: TileOkeyScoring.FINISH_NORMAL)
   }
-  val jokerCountByPlayer = remember(roundIndex) {
-    mutableStateMapOf<Long, Int>().apply { players.forEach { put(it.id, 0) } }
+  val statusByPlayer = remember(roundIndex, restored?.token) {
+    val saved = parseIdValueMap(restoredMeta["statuses"])
+    mutableStateMapOf<Long, String>().apply {
+      players.forEach { put(it.id, saved[it.id] ?: TileOkeyScoring.STATUS_NOT_OPEN) }
+    }
+  }
+  val remainingByPlayer = remember(roundIndex, restored?.token) {
+    val saved = parseIdValueMap(restoredMeta["remaining"])
+    mutableStateMapOf<Long, String>().apply { players.forEach { put(it.id, saved[it.id] ?: "0") } }
+  }
+  val jokerCountByPlayer = remember(roundIndex, restored?.token) {
+    val saved = parseIdValueMap(restoredMeta["jokerCounts"])
+    mutableStateMapOf<Long, Int>().apply {
+      players.forEach { put(it.id, saved[it.id]?.toIntOrNull() ?: 0) }
+    }
   }
 
   val teams = GameDefinitions.isTeams(GameType.OKEY_101, snapshot.config)
@@ -989,6 +1048,7 @@ private fun Okey101Panel(viewModel: GenericGameViewModel, snapshot: GenericSessi
             put("finishType", finishType)
             put("statuses", statusByPlayer.entries.joinToString(",") { "${it.key}:${it.value}" })
             put("jokerCounts", jokerCountByPlayer.entries.joinToString(",") { "${it.key}:${it.value}" })
+            put("remaining", remainingByPlayer.entries.joinToString(",") { "${it.key}:${it.value}" })
           }
         viewModel.saveHand(scores, meta)
       },
@@ -1025,11 +1085,19 @@ private fun ClassicOkeyPanel(viewModel: GenericGameViewModel, snapshot: GenericS
   val busy by viewModel.actionInProgress.collectAsStateWithLifecycle()
   val players = snapshot.playersSeatOrder
   val config = snapshot.config
-  var finisherId by remember(roundIndex) { mutableStateOf<Long?>(null) }
-  var finishType by remember(roundIndex) { mutableStateOf(TileOkeyScoring.CLASSIC_NORMAL) }
+  val restored = restoredFor(viewModel, snapshot, roundIndex)
+  val restoredMeta = restored?.meta.orEmpty()
+  var finisherId by remember(roundIndex, restored?.token) {
+    mutableStateOf(restoredMeta["finisher"]?.toLongOrNull())
+  }
+  var finishType by remember(roundIndex, restored?.token) {
+    mutableStateOf(restoredMeta["finishType"] ?: TileOkeyScoring.CLASSIC_NORMAL)
+  }
   // Gösterge ön seçimi yok: gösterge, eşini elinde tutan oyuncudur; sırayla
   // dönmez. Kullanıcı her el kendisi seçer.
-  var indicatorId by remember(roundIndex) { mutableStateOf<Long?>(null) }
+  var indicatorId by remember(roundIndex, restored?.token) {
+    mutableStateOf(restoredMeta["indicator"]?.toLongOrNull())
+  }
   val indicatorEnabled = (config["indicator"] ?: "on") == "on"
   val dropProfileRaw = config["dropProfile"] ?: "2/4"
   val dropProfile =
@@ -1132,7 +1200,11 @@ private fun KingPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionS
         listOf(def.section)
       })
       .map { KingEngine.sectionWithPoints(it, snapshot.config) }
-  var selectedSectionKey by remember(roundIndex) { mutableStateOf<String?>(null) }
+  val restored = restoredFor(viewModel, snapshot, roundIndex)
+  val restoredMeta = restored?.meta.orEmpty()
+  var selectedSectionKey by remember(roundIndex, restored?.token) {
+    mutableStateOf(restoredMeta["section"])
+  }
   val chosenSection =
     availableSections.firstOrNull { it.key == selectedSectionKey }
       ?: availableSections.firstOrNull()
@@ -1141,7 +1213,9 @@ private fun KingPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionS
   val takerSeatForMeta = if (mode == KingEngine.MODE_CHOICE) selectorSeat else def.takerSeat
 
   val trumpOptions = listOf("spades", "hearts", "diamonds", "clubs")
-  var trump by remember(roundIndex) { mutableStateOf("spades") }
+  var trump by remember(roundIndex, restored?.token) {
+    mutableStateOf(restoredMeta["trump"] ?: "spades")
+  }
 
   if (mode == KingEngine.MODE_CHOICE) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1235,8 +1309,11 @@ private fun KingPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionS
 
   when (section.kind) {
     KingEngine.KingKind.COUNTS -> {
-      val texts = remember(roundIndex) {
-        mutableStateMapOf<Long, String>().apply { players.forEach { put(it.id, "0") } }
+      val texts = remember(roundIndex, restored?.token) {
+        val saved = parseIdValueMap(restoredMeta["counts"])
+        mutableStateMapOf<Long, String>().apply {
+          players.forEach { put(it.id, saved[it.id] ?: "0") }
+        }
       }
       val total = players.sumOf { (texts[it.id]?.toIntOrNull() ?: 0).coerceIn(0, 13) }
       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1319,7 +1396,9 @@ private fun KingPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionS
       }
     }
     KingEngine.KingKind.SELECT_ONE -> {
-      var selected by remember(roundIndex) { mutableStateOf<Long?>(null) }
+      var selected by remember(roundIndex, restored?.token) {
+        mutableStateOf(restoredMeta["rifki"]?.toLongOrNull())
+      }
       Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(stringResource(R.string.king_rifki_select), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         PlayerChips(players, selected, null) { selected = it }
@@ -1353,8 +1432,12 @@ private fun KingPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionS
       }
     }
     KingEngine.KingKind.SELECT_TWO -> {
-      var twelfth by remember(roundIndex) { mutableStateOf<Long?>(null) }
-      var thirteenth by remember(roundIndex) { mutableStateOf<Long?>(null) }
+      var twelfth by remember(roundIndex, restored?.token) {
+        mutableStateOf(restoredMeta["twelfth"]?.toLongOrNull())
+      }
+      var thirteenth by remember(roundIndex, restored?.token) {
+        mutableStateOf(restoredMeta["thirteenth"]?.toLongOrNull())
+      }
       Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(stringResource(R.string.king_soniki_12), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         PlayerChips(players, twelfth, null) { twelfth = it }
@@ -1417,15 +1500,29 @@ private fun BatakPanel(viewModel: GenericGameViewModel, snapshot: GenericSession
   val othersPerTrick = config["othersPerTrick"]?.toIntOrNull()
   val zeroFixedPoints = config["zeroFixedPoints"]?.toIntOrNull()
   val isTeamsMode = mode == BatakEngine.MODE_TEAMS
-  val texts = remember(roundIndex) {
-    mutableStateMapOf<Long, String>().apply { players.forEach { put(it.id, "0") } }
+  val restored = restoredFor(viewModel, snapshot, roundIndex)
+  val restoredMeta = restored?.meta.orEmpty()
+  val texts = remember(roundIndex, restored?.token) {
+    val saved = parseIdValueMap(restoredMeta["hands"])
+    mutableStateMapOf<Long, String>().apply {
+      players.forEach { put(it.id, saved[it.id] ?: "0") }
+    }
   }
-  var bidderId by remember(roundIndex) { mutableStateOf<Long?>(null) }
-  var bid by remember(roundIndex) { mutableStateOf(if (isTeamsMode) 90 else 70) }
-  var trump by remember(roundIndex) { mutableStateOf("spades") }
+  var bidderId by remember(roundIndex, restored?.token) {
+    mutableStateOf(restoredMeta["bidder"]?.toLongOrNull())
+  }
+  var bid by remember(roundIndex, restored?.token) {
+    mutableStateOf(restoredMeta["bid"]?.toIntOrNull() ?: if (isTeamsMode) 90 else 70)
+  }
+  var trump by remember(roundIndex, restored?.token) {
+    mutableStateOf(restoredMeta["trump"] ?: "spades")
+  }
   // Sözlü Koz Maça: her oyuncu kendi sözünü söyler (1-13 el); önizleme ve kayıt bu haritadan türetilir.
-  val contractsByPlayer = remember(roundIndex) {
-    mutableStateMapOf<Long, Int>().apply { players.forEach { put(it.id, 3) } }
+  val contractsByPlayer = remember(roundIndex, restored?.token) {
+    val saved = parseIdValueMap(restoredMeta["contracts"])
+    mutableStateMapOf<Long, Int>().apply {
+      players.forEach { put(it.id, saved[it.id]?.toIntOrNull() ?: 3) }
+    }
   }
   val appliedContracts: Map<Long, Int> = players.associate { it.id to (contractsByPlayer[it.id] ?: 3) }
 
@@ -1464,10 +1561,9 @@ private fun BatakPanel(viewModel: GenericGameViewModel, snapshot: GenericSession
           )
         }
       bidderId == null ->
-        BatakEngine.scoreHand(
-          mode, profile, null, bid, hands, zeroPenalty, zeroMode,
-          othersPerTrick = othersPerTrick, zeroFixedPoints = zeroFixedPoints,
-        )
+        // İhaleci seçilmeden eşlideki gibi ham el sayısı gösterilir;
+        // el×10 ölçekli önizleme yanıltıcıydı.
+        players.associate { it.id to (hands[it.id] ?: 0) }
       else -> {
         val chosenBidder = bidderId
         BatakEngine.scoreHand(
@@ -1655,16 +1751,21 @@ private fun PistiPanel(viewModel: GenericGameViewModel, snapshot: GenericSession
       players.map { listOf(it) }
     }
 
-  val inputs = remember(roundIndex) {
-    List(sideCount) { PistiEngine.SideInput() }.toMutableStateListCompat()
+  val restored = restoredFor(viewModel, snapshot, roundIndex)
+  val restoredSides = parsePistiSides(restored?.meta?.get("sides"), sideCount)
+  val inputs = remember(roundIndex, restored?.token) {
+    List(sideCount) { restoredSides.getOrNull(it) ?: PistiEngine.SideInput() }
+      .toMutableStateListCompat()
   }
 
   fun setSide(index: Int, side: PistiEngine.SideInput) {
     inputs[index] = side
   }
 
-  val cardsTaken = remember(roundIndex) {
-    mutableStateMapOf<Int, String>().apply { inputs.indices.forEach { put(it, "") } }
+  val cardsTaken = remember(roundIndex, restored?.token) {
+    mutableStateMapOf<Int, String>().apply {
+      inputs.indices.forEach { put(it, restoredSides.getOrNull(it)?.cardsTaken?.toString() ?: "") }
+    }
   }
   val takenBySide = inputs.indices.map { cardsTaken[it]?.toIntOrNull() }
   val bothTaken = sideCount == 2 && takenBySide.all { it != null }
@@ -1840,9 +1941,17 @@ private fun TavlaPanel(viewModel: GenericGameViewModel, snapshot: GenericSession
   val players = snapshot.playersSeatOrder
   val config = snapshot.config
   // Kazanan preselect edilmez: önceki elin kazananının yanlışlıkla tekrar yazılmasını önler.
-  var winnerId by remember(roundIndex) { mutableStateOf<Long?>(null) }
-  var type by remember(roundIndex) { mutableStateOf(TavlaEngine.TYPE_NORMAL) }
-  var cube by remember(roundIndex) { mutableStateOf(1) }
+  val restored = restoredFor(viewModel, snapshot, roundIndex)
+  val restoredMeta = restored?.meta.orEmpty()
+  var winnerId by remember(roundIndex, restored?.token) {
+    mutableStateOf(restoredMeta["winner"]?.toLongOrNull())
+  }
+  var type by remember(roundIndex, restored?.token) {
+    mutableStateOf(restoredMeta["type"] ?: TavlaEngine.TYPE_NORMAL)
+  }
+  var cube by remember(roundIndex, restored?.token) {
+    mutableStateOf(restoredMeta["cube"]?.toIntOrNull() ?: 1)
+  }
   // Anahtarları taşımayan eski oturumlar eski varsayılanla (üçü de açık) açılır.
   val tavlaRules = TavlaEngine.rulesFromConfig(config)
   val cubeOn = tavlaRules.cube
@@ -2043,6 +2152,7 @@ internal fun GenericResultContent(
   onHome: () -> Unit,
   onRematch: () -> Unit,
   rematchEnabled: Boolean = true,
+  onUndo: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
   val type = snapshot.gameType
@@ -2053,6 +2163,13 @@ internal fun GenericResultContent(
   val byId = snapshot.playersSeatOrder.associateBy { it.id }
   val offset = startOffset(type, config)
   val appContext = LocalContext.current
+  // King Tek Başına erken bitişi: bu oturumda da, geçmişten açıldığında da
+  // config meta'sından anlaşılır.
+  val kingEarlyFinish =
+    type == GameType.KING && config.containsKey(GameDefinitions.KEY_KING_MADE_WINNER)
+  val showKingMade = kingMade || kingEarlyFinish
+  val isTeamsResult =
+    GameDefinitions.isTeams(type, config) && snapshot.playersSeatOrder.size == 4
 
   LazyColumn(
     modifier = modifier.fillMaxHeight().adaptiveContent(),
@@ -2072,11 +2189,22 @@ internal fun GenericResultContent(
           modifier = Modifier.size(56.dp),
         )
         Text(
-          stringResource(R.string.kut_winner_title),
+          stringResource(
+            if (winners.size > 1 && !isTeamsResult) R.string.kut_tie_title
+            else R.string.kut_winner_title
+          ),
           style = MaterialTheme.typography.headlineSmall,
           fontWeight = FontWeight.Bold,
         )
-        if (kingMade) {
+        if (offset != 0) {
+          Text(
+            stringResource(R.string.generic_result_start_offset_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+          )
+        }
+        if (showKingMade) {
           Text(
             stringResource(R.string.king_made_banner),
             color = MaterialTheme.colorScheme.primary,
@@ -2084,7 +2212,14 @@ internal fun GenericResultContent(
             textAlign = TextAlign.Center,
           )
         }
-        if (type == GameType.KING) {
+        if (type == GameType.KING && kingEarlyFinish) {
+          // Erken bitişte toplamlar ara toplamdır; denge uyarısı yerine bilgi.
+          Text(
+            stringResource(R.string.king_early_finish_note),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+          )
+        } else if (type == GameType.KING) {
           // Beklenen toplam ayarlanan puanlardan türetilir (varsayılanlarla 0).
           val expectedTotal = KingEngine.expectedMatchTotal(config)
           val actualTotal = totals.values.sum()
@@ -2098,6 +2233,70 @@ internal fun GenericResultContent(
             color = if (balanced) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
             textAlign = TextAlign.Center,
           )
+        }
+      }
+    }
+    if (isTeamsResult) {
+      // Eşli oyunda önce takım kartları: takım toplamı + üyeler, kazanan
+      // takım vurgulu. Bireysel sıralama altında bilgi amaçlı kalır.
+      val seatIds = snapshot.playersSeatOrder.map { it.id }
+      val teamTotals = GameDefinitions.teamTotals(seatIds, totals)
+      val teamOffset =
+        if (type == GameType.OKEY_CLASSIC && config["teamScoring"] == "team") offset else 0
+      val teamOrder =
+        listOf(0, 1).sortedByDescending {
+          val v = (teamTotals[it] ?: 0) + teamOffset
+          if (GameDefinitions.winnerHighest(type, config)) v else -v
+        }
+      items(teamOrder, key = { "team-$it" }) { team ->
+        val members =
+          snapshot.playersSeatOrder.filterIndexed { index, _ ->
+            GameDefinitions.teamOf(index) == team
+          }
+        val teamWon = members.any { it.id in winners }
+        BrandCard(
+          modifier = Modifier.fillMaxWidth(),
+          colors =
+            androidx.compose.material3.CardDefaults.cardColors(
+              containerColor =
+                if (teamWon) MaterialTheme.colorScheme.primaryContainer
+                else MaterialTheme.colorScheme.surface,
+            ),
+        ) {
+          Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+              Text(
+                stringResource(GameDefinitions.teamLabelRes(team)),
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+              )
+              if (teamWon) {
+                Icon(
+                  Icons.Rounded.EmojiEvents,
+                  contentDescription = null,
+                  tint = MaterialTheme.colorScheme.primary,
+                )
+              }
+              Text(
+                ((teamTotals[team] ?: 0) + teamOffset).toString(),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+              )
+            }
+            Text(
+              members.joinToString(" · ") { it.fullName },
+              style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
         }
       }
     }
@@ -2174,6 +2373,13 @@ internal fun GenericResultContent(
         }
         Button(onClick = onRematch, enabled = rematchEnabled, modifier = Modifier.weight(1f)) {
           Text(stringResource(R.string.generic_rematch))
+        }
+      }
+    }
+    if (onUndo != null) {
+      item {
+        OutlinedButton(onClick = onUndo, modifier = Modifier.fillMaxWidth()) {
+          Text(stringResource(R.string.common_undo))
         }
       }
     }

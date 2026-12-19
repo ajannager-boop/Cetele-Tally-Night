@@ -389,4 +389,59 @@ class GameDefinitionsTest {
       )
     )
   }
+
+  @Test
+  fun winners_kingMadeIgnored_kingMakerWinsDespiteTotals() {
+    // "ignored": koz eli yazılmaz, toplamlar ara toplamdır; King yapan
+    // geride olsa bile kazanan odur.
+    val config =
+      mapOf(
+        "kingMadeRule" to "ignored",
+        GameDefinitions.KEY_KING_MADE_WINNER to "2",
+      )
+    val totals = mapOf(1L to -400, 2L to -2170, 3L to 100, 4L to 300)
+    assertEquals(
+      setOf(2L),
+      GameDefinitions.winners(GameType.KING, config, listOf(1L, 2L, 3L, 4L), totals),
+    )
+  }
+
+  @Test
+  fun winners_kingMadeCounted_kingMakerWinsDespiteTotals() {
+    // "counted": koz puanı yazılır ama kazanan yine King yapan oyuncudur.
+    val config =
+      mapOf(
+        "kingMadeRule" to "counted",
+        GameDefinitions.KEY_KING_MADE_WINNER to "3",
+      )
+    val totals = mapOf(1L to 650, 2L to -200, 3L to -100, 4L to -350)
+    assertEquals(
+      setOf(3L),
+      GameDefinitions.winners(GameType.KING, config, listOf(1L, 2L, 3L, 4L), totals),
+    )
+  }
+
+  @Test
+  fun winners_kingCelebrateOrUndone_noOverride() {
+    // Celebrate'de meta yazılmaz; undo sonrası meta temizlenir. İki durumda
+    // da kazanan toplamlardan hesaplanır (en yüksek).
+    val totals = mapOf(1L to -400, 2L to -2170, 3L to 100, 4L to 300)
+    val celebrate = mapOf("kingMadeRule" to "celebrate")
+    assertEquals(
+      setOf(4L),
+      GameDefinitions.winners(GameType.KING, celebrate, listOf(1L, 2L, 3L, 4L), totals),
+    )
+    val undone = mapOf("kingMadeRule" to "ignored")
+    assertEquals(
+      setOf(4L),
+      GameDefinitions.winners(GameType.KING, undone, listOf(1L, 2L, 3L, 4L), totals),
+    )
+    // Meta'daki oyuncu oturumda yoksa (bozuk/eski veri) override uygulanmaz.
+    val stale =
+      mapOf(GameDefinitions.KEY_KING_MADE_WINNER to "99")
+    assertEquals(
+      setOf(4L),
+      GameDefinitions.winners(GameType.KING, stale, listOf(1L, 2L, 3L, 4L), totals),
+    )
+  }
 }

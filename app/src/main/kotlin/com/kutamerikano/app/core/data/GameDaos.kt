@@ -48,6 +48,12 @@ interface GameSessionDao {
   @Query("UPDATE game_sessions SET status = 'FINISHED', finishedAt = :finishedAt WHERE id = :id")
   suspend fun finish(id: Long, finishedAt: Long)
 
+  @Query("UPDATE game_sessions SET configJson = :configJson WHERE id = :id")
+  suspend fun updateConfig(id: Long, configJson: String)
+
+  @Query("UPDATE game_sessions SET status = 'ACTIVE', finishedAt = NULL WHERE id = :id")
+  suspend fun reopen(id: Long)
+
   @Query("SELECT * FROM game_sessions")
   suspend fun getAllOnce(): List<GameSessionEntity>
 

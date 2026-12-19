@@ -251,6 +251,16 @@ class GenericGameRepository(private val db: AppDatabase) {
     sessionDao.finish(sessionId, System.currentTimeMillis())
   }
 
+  /** Oturum config'ini günceller (örn. King Tek Başına kazananı meta'sı). */
+  suspend fun updateSessionConfig(sessionId: Long, config: Map<String, String>) {
+    sessionDao.updateConfig(sessionId, KutGameRepository.encodeMeta(config))
+  }
+
+  /** Biten oyunu geri açar (erken bitiş geri alındığında). */
+  suspend fun reopenSession(sessionId: Long) {
+    sessionDao.reopen(sessionId)
+  }
+
   suspend fun loadSnapshot(sessionId: Long): GenericSessionSnapshot? {
     val session = sessionDao.getById(sessionId) ?: return null
     val gameType =

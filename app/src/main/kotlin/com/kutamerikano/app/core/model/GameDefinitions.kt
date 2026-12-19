@@ -10,6 +10,13 @@ object GameDefinitions {
 
   const val KEY_FIRST_SPEAKER = "firstSpeaker"
 
+  /**
+   * King Tek Başına ile erken biten oturumda kazanan oyuncunun id'si.
+   * Oturum config'inde saklanır (eski oturumlar/yedekler anahtarsız açılır,
+   * şema değişikliği gerekmez); rövanşta taşınmaz.
+   */
+  const val KEY_KING_MADE_WINNER = "kingMadeWinnerId"
+
   fun defaultsFor(type: GameType): Map<String, String> =
     when (type) {
       GameType.KING ->
@@ -309,6 +316,12 @@ object GameDefinitions {
     totals: Map<Long, Int>,
   ): Set<Long> {
     if (seatPlayerIds.isEmpty()) return emptySet()
+    if (type == GameType.KING) {
+      // King Tek Başına: kazanan, toplam ne olursa olsun King yapan oyuncudur
+      // ("ignored"da el yazılmaz, "counted"da yazılır ama kazanan yine odur).
+      val kingMaker = config[KEY_KING_MADE_WINNER]?.toLongOrNull()
+      if (kingMaker != null && kingMaker in seatPlayerIds) return setOf(kingMaker)
+    }
     if (type == GameType.OKEY_101 && !isTeams(type, config)) {
       // Kaybeden sınırında eşit puan varsa eşitlerin hepsi kaybeden tarafındadır;
       // kaybeden sayısı eşitlikte genişler. Herkes eşitse kazanan yoktur.

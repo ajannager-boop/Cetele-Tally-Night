@@ -35,6 +35,18 @@ data class GenericSetupUiState(
     }
 }
 
+/**
+ * Geri alınan elin giriş durumu: paneller, roundIndex eşleşirse alanlarını
+ * bu meta/skorlarla başlatır (undo sonrası girişler boşalmaz).
+ */
+data class RestoredHand(
+  val sessionId: Long,
+  val roundIndex: Int,
+  val meta: Map<String, String>,
+  val scoresByPlayerId: Map<Long, Int>,
+  val token: Long,
+)
+
 data class GenericGameUiState(
   val snapshot: GenericSessionSnapshot? = null,
   val loading: Boolean = true,
@@ -87,10 +99,27 @@ class GenericGameViewModel(
 
   val uiState: StateFlow<GenericGameUiState> = gameState
 
-  /** Kurulum ekranı açılırken çağrılır; aynı oyun tekrar çağrılırsa mevcut seçim korunur. */
+  private val restoredHandState = MutableStateFlow<RestoredHand?>(null)
+  val restoredHand: StateFlow<RestoredHand?> = restoredHandState
+  private var restoreToken = 0L
+
+  /** Oyun başına son kurulum (kural seçenekleri + oyuncu seçimi), oturum içi. */
+  private val savedSetups = mutableMapOf<Pair<GameType, Long>, GenericSetupUiState>()
+
+  /**
+   * Kurulum ekranı açılırken çağrılır. Aynı oyun tekrar çağrılırsa mevcut
+   * seçim korunur; farklı oyuna geçilirse o oyunun son kurulumu (varsa)
+   * geri getirilir, yoksa varsayılanlar kullanılır.
+   */
   fun configure(type: GameType, customGameId: Long = 0) {
     val current = rawSetup.value
     if (current.gameType == type && current.customGameId == customGameId) return
+    current.gameType?.let { savedSetups[it to current.customGameId] = current }
+    val saved = savedSetups[type to customGameId]
+    if (saved != null) {
+      rawSetup.value = saved.copy(players = current.players)
+      return
+    }
     viewModelScope.launch {
       val base = GameDefinitions.defaultsFor(type).toMutableMap()
       var customName: String? = null
@@ -100,6 +129,15 @@ class GenericGameViewModel(
           base.putAll(custom.config)
           customName = custom.name
         }
+      }
+      // Bu sırada kullanıcı başka oyuna geçtiyse geç gelen sonucu ezme.
+      val now = rawSetup.value
+      if (now.gameType != null && (now.gameType != type || now.customGameId != customGameId) &&
+        savedSetups.containsKey(type to customGameId).not() && now !== current
+      ) {
+        savedSetups[type to customGameId] =
+          GenericSetupUiState(config = base, gameType = type, customGameId = customGameId, customGameName = customName)
+        return@launch
       }
       rawSetup.value =
         GenericSetupUiState(
@@ -248,11 +286,13 @@ class GenericGameViewModel(
     val safeScores = scores.mapValues { (_, v) -> v.coerceIn(-1_000_000, 1_000_000) }
     viewModelScope.launch {
       try {
-      val wasKingMade = checkKingMade(snapshot.gameType, snapshot.config, meta)
+      val kingMakerId = kingMakerId(snapshot.gameType, snapshot.config, meta)
+      val wasKingMade = kingMakerId != null
       // King-made kuralları:
       // - "ignored" (yeni oyun varsayılanı): oyun biter, koz elinin puanları sayılmaz
       //   (önceki toplamlar geçerlidir; King tek başına kazanan çıkar).
-      // - "counted": oyun biter, koz elinin puanları geçerlidir.
+      // - "counted": oyun biter, koz elinin puanları geçerlidir; kazanan yine
+      //   King yapan oyuncudur (toplamlar bilgi amaçlıdır).
       // - "celebrate" (eski kayıtlar): koz elindeki 10+ el sadece kutlanır, oyun 20'ye devam eder.
       val kingMadeRule = snapshot.config["kingMadeRule"] ?: "celebrate"
       val finishKingMade = wasKingMade && kingMadeRule != "celebrate"
@@ -261,6 +301,16 @@ class GenericGameViewModel(
       genericRepository.updateRoundMeta(roundId, meta)
       if (!ignoreKingHand) {
         genericRepository.saveScores(roundId, snapshot.sessionPlayerIdByPlayerId, safeScores)
+      }
+      if (finishKingMade) {
+        // Kazananı oturum meta'sına kalıcı yaz: sonuç/geçmiş/istatistik aynı
+        // winners() yolundan okur. Celebrate'de override yok.
+        kingMakerId?.let { makerId ->
+          genericRepository.updateSessionConfig(
+            snapshot.sessionId,
+            snapshot.config + (GameDefinitions.KEY_KING_MADE_WINNER to makerId.toString()),
+          )
+        }
       }
       gameState.update { it.copy(currentRoundId = null) }
       val reloaded = genericRepository.loadSnapshot(snapshot.sessionId) ?: return@launch
@@ -306,16 +356,44 @@ class GenericGameViewModel(
     }
   }
 
-  /** Son kaydedilen eli geri alır (skorlar + o elin cezaları + tur kaydı silinir). */
+  /**
+   * Son kaydedilen eli geri alır (skorlar + o elin cezaları + tur kaydı silinir).
+   * Silinen elin giriş durumu [restoredHand] ile panele geri verilir.
+   * Oyun bitmişse (örn. King Tek Başına erken bitişi) oyun yeniden açılır ve
+   * kazanan meta'sı temizlenir.
+   */
   fun undoLastHand() {
     val snapshot = gameState.value.snapshot ?: return
-    val lastScored = snapshot.scoredRounds.maxByOrNull { it.roundIndex } ?: return
+    val wasFinished = gameState.value.isFinished
+    // "ignored" King elinde skor yazılmaz; o tur meta'sındaki kingMade
+    // işaretiyle tanınır ve geri alınabilir.
+    val lastRound =
+      snapshot.rounds
+        .filter { it.scoresByPlayerId.isNotEmpty() || it.meta["kingMade"] == "1" }
+        .maxByOrNull { it.roundIndex }
+        ?: return
     if (!actionGuard.tryAcquire()) return
     viewModelScope.launch {
       try {
-        genericRepository.deleteRound(lastScored.roundId)
-        gameState.update { it.copy(currentRoundId = null) }
-        reload()
+        restoredHandState.value =
+          RestoredHand(
+            sessionId = snapshot.sessionId,
+            roundIndex = lastRound.roundIndex,
+            meta = lastRound.meta,
+            scoresByPlayerId = lastRound.scoresByPlayerId,
+            token = ++restoreToken,
+          )
+        genericRepository.deleteRound(lastRound.roundId)
+        if (snapshot.config.containsKey(GameDefinitions.KEY_KING_MADE_WINNER)) {
+          genericRepository.updateSessionConfig(
+            snapshot.sessionId,
+            snapshot.config - GameDefinitions.KEY_KING_MADE_WINNER,
+          )
+        }
+        if (wasFinished) genericRepository.reopenSession(snapshot.sessionId)
+        val reloaded = genericRepository.loadSnapshot(snapshot.sessionId)
+        gameState.value =
+          GenericGameUiState(snapshot = reloaded, loading = false, finished = false)
       } catch (_: SQLiteConstraintException) {
         reload()
       } finally {
@@ -333,7 +411,8 @@ class GenericGameViewModel(
           genericRepository.createSession(
             snapshot.gameType,
             snapshot.playersSeatOrder,
-            snapshot.config,
+            // King kazananı meta'sı yeni oturuma taşınmaz.
+            snapshot.config - GameDefinitions.KEY_KING_MADE_WINNER,
           )
         val fresh = genericRepository.loadSnapshot(sessionId)
         gameState.value = GenericGameUiState(snapshot = fresh, loading = false)
@@ -365,15 +444,16 @@ class GenericGameViewModel(
     else emptyMap()
   }
 
-  private fun checkKingMade(type: GameType, config: Map<String, String>, meta: Map<String, String>): Boolean {
-    if (type != GameType.KING || meta["section"] != KingEngine.KOZ.key) return false
+  /** Koz elinde eşiğe ulaşan oyuncunun id'si (King yapan); yoksa null. */
+  private fun kingMakerId(type: GameType, config: Map<String, String>, meta: Map<String, String>): Long? {
+    if (type != GameType.KING || meta["section"] != KingEngine.KOZ.key) return null
     val threshold = (config["threshold"]?.toIntOrNull() ?: 10).coerceIn(1, 13)
-    val counts =
-      meta["counts"].orEmpty().split(",").mapNotNull { part ->
-        val (id, count) = part.split(":").takeIf { it.size == 2 } ?: return@mapNotNull null
-        count.toIntOrNull()
-      }
-    return counts.any { it >= threshold }
+    return meta["counts"].orEmpty().split(",").mapNotNull { part ->
+      val pieces = part.split(":").takeIf { it.size == 2 } ?: return@mapNotNull null
+      val id = pieces[0].toLongOrNull() ?: return@mapNotNull null
+      val count = pieces[1].toIntOrNull() ?: return@mapNotNull null
+      id to count
+    }.firstOrNull { (_, count) -> count >= threshold }?.first
   }
 
   private fun shouldFinishAfterSave(snapshot: GenericSessionSnapshot): Boolean {

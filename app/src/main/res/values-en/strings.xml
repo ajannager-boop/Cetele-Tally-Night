@@ -596,4 +596,9 @@
     <string name="stepper_increase_format">Increase %1$s</string>
     <string name="stepper_decrease_format">Decrease %1$s</string>
     <string name="stepper_value_label">Value</string>
+    <string name="king_early_finish_note">The game ended early with a King made; totals are running totals and are not expected to balance.</string>
+    <string name="generic_finish_confirm_message">The game will be finished now and the result screen will open. Are you sure?</string>
+    <string name="generic_result_start_offset_note">Totals include the starting points.</string>
+    <string name="batak_zero_bid_format">Bid Amount (e.g. −%1$d)</string>
+    <string name="stats_by_game_format">%1$s: avg %2$s · best %3$d · worst %4$d (%5$d games)</string>
 </resources>

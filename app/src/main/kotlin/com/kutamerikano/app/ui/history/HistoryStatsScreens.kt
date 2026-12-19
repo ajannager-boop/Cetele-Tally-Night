@@ -556,8 +556,22 @@ fun StatisticsScreen(
               }
               Text(stringResource(R.string.stats_played_format, stat.played))
               Text(stringResource(R.string.stats_wins_format, stat.wins))
-              Text(stringResource(R.string.stats_avg_format, String.format(locale, "%.1f", stat.average)))
-              Text(stringResource(R.string.stats_minmax_format, stat.best, stat.worst))
+              // Ortalama/en iyi/en kötü oyun türü bazlı: farklı ölçek ve yöndeki
+              // oyunlar (örn. King −2000, Tavla 5) aynı ortalamada karışmaz.
+              stat.byGame.forEach { line ->
+                Text(
+                  stringResource(
+                    R.string.stats_by_game_format,
+                    stringResource(line.gameType.titleRes),
+                    String.format(locale, "%.1f", line.average),
+                    line.best,
+                    line.worst,
+                    line.games,
+                  ),
+                  style = MaterialTheme.typography.bodyMedium,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
             }
           }
         }
@@ -574,42 +588,79 @@ private fun StatRow(label: String, value: String) {
   }
 }
 
-private data class PlayerStatLine(
-  val player: com.kutamerikano.app.core.data.Player,
-  val played: Int,
-  val wins: Int,
+internal data class GameStatLine(
+  val gameType: GameType,
+  val games: Int,
   val average: Double,
   val best: Int,
   val worst: Int,
 )
 
+private data class PlayerStatLine(
+  val player: com.kutamerikano.app.core.data.Player,
+  val played: Int,
+  val wins: Int,
+  val byGame: List<GameStatLine>,
+)
+
+/**
+ * En iyi/en kötü toplam, oyunun kazanan yönüne göre: yüksek kazanan oyunlarda
+ * (King/Batak/Pişti/Tavla/Klasik Okey) best=max; düşük kazananlarda (101)
+ * best=min. Boş listede (0, 0).
+ */
+internal fun bestWorst(totals: List<Int>, winnerHighest: Boolean): Pair<Int, Int> =
+  when {
+    totals.isEmpty() -> 0 to 0
+    winnerHighest -> totals.max() to totals.min()
+    else -> totals.min() to totals.max()
+  }
+
 private fun computePlayerStats(games: List<GenericSessionSnapshot>): List<PlayerStatLine> {
   val byPlayer = mutableMapOf<Long, com.kutamerikano.app.core.data.Player>()
   val played = mutableMapOf<Long, Int>()
   val wins = mutableMapOf<Long, Int>()
-  val totalsList = mutableMapOf<Long, MutableList<Int>>()
+  // Oyuncu → oyun türü → (kazanan yönü, toplamlar). Yön config'e bağlı
+  // olabildiği için (özel oyun) tür içinde de ilk oyunun yönü kullanılır;
+  // aynı türde yön değişmişse en son oyunun yönü geçerlidir.
+  val totalsByPlayerAndGame =
+    mutableMapOf<Long, MutableMap<GameType, Pair<Boolean, MutableList<Int>>>>()
   games.forEach { game ->
     val totals = game.totalsByPlayerId
     val offset = startOffset(game.gameType, game.config)
     val winnerIds =
       GameDefinitions.winners(game.gameType, game.config, game.playersSeatOrder.map { it.id }, totals)
+    val highest = GameDefinitions.winnerHighest(game.gameType, game.config)
     game.playersSeatOrder.forEach { player ->
       byPlayer[player.id] = player
       played[player.id] = (played[player.id] ?: 0) + 1
       if (player.id in winnerIds) wins[player.id] = (wins[player.id] ?: 0) + 1
-      totalsList.getOrPut(player.id) { mutableListOf() }.add((totals[player.id] ?: 0) + offset)
+      val perGame = totalsByPlayerAndGame.getOrPut(player.id) { mutableMapOf() }
+      val entry = perGame.getOrPut(game.gameType) { highest to mutableListOf() }
+      perGame[game.gameType] = highest to entry.second
+      entry.second.add((totals[player.id] ?: 0) + offset)
     }
   }
   return byPlayer.values
     .map { player ->
-      val list = totalsList[player.id].orEmpty()
+      val byGame =
+        totalsByPlayerAndGame[player.id].orEmpty().entries
+          .map { (type, directionAndTotals) ->
+            val (highest, list) = directionAndTotals
+            val (best, worst) = bestWorst(list, highest)
+            GameStatLine(
+              gameType = type,
+              games = list.size,
+              average = if (list.isEmpty()) 0.0 else list.average(),
+              best = best,
+              worst = worst,
+            )
+          }
+          .sortedByDescending { it.games }
       PlayerStatLine(
         player = player,
         played = played[player.id] ?: 0,
         wins = wins[player.id] ?: 0,
-        average = if (list.isEmpty()) 0.0 else list.average(),
-        best = if (list.isEmpty()) 0 else if (list.min() < 0) list.min() else list.min(),
-        worst = if (list.isEmpty()) 0 else list.max(),
+        byGame = byGame,
       )
     }
     .sortedWith(compareByDescending<PlayerStatLine> { it.wins }.thenByDescending { it.played })

@@ -596,4 +596,9 @@
     <string name="stepper_increase_format">%1$s artır</string>
     <string name="stepper_decrease_format">%1$s azalt</string>
     <string name="stepper_value_label">Değer</string>
+    <string name="king_early_finish_note">Oyun King Tek Başına ile erken bitti; toplamlar ara toplamdır, dengede olması beklenmez.</string>
+    <string name="generic_finish_confirm_message">Oyun şimdi bitirilecek ve sonuç ekranına geçilecek. Emin misiniz?</string>
+    <string name="generic_result_start_offset_note">Toplamlar başlangıç puanı dahildir.</string>
+    <string name="batak_zero_bid_format">İhale Kadar (örn. −%1$d)</string>
+    <string name="stats_by_game_format">%1$s: ort. %2$s · en iyi %3$d · en kötü %4$d (%5$d maç)</string>
 </resources>
