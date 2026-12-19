@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Feedback
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -66,6 +67,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.draw.clip
+
+const val PRIVACY_POLICY_URL = "https://ajannager-boop.github.io/Cetele-Tally-Night/privacy.html"
 
 class SettingsViewModel(private val repository: SettingsRepository) : ViewModel() {
   val settings: StateFlow<AppSettings> =
@@ -320,6 +323,47 @@ fun SettingsScreen(
               )
               Text(
                 stringResource(R.string.settings_feedback_sub),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
+        }
+      }
+
+      item {
+        BrandCard(
+          onClick = {
+            // Tarayıcı yoksa/başlatılamazsa uygulama çökmesin.
+            runCatching {
+              context.startActivity(
+                android.content.Intent(
+                  android.content.Intent.ACTION_VIEW,
+                  android.net.Uri.parse(PRIVACY_POLICY_URL),
+                )
+              )
+            }
+          },
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+          ) {
+            Icon(
+              Icons.Rounded.PrivacyTip,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.primary,
+            )
+            Column {
+              Text(
+                stringResource(R.string.settings_privacy),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+              )
+              Text(
+                stringResource(R.string.settings_privacy_sub),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )

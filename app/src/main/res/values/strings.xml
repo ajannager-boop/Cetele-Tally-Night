@@ -421,6 +421,8 @@
     <string name="history_winners_format">Kazanan: %1$s</string>
     <string name="settings_feedback">Öneri ve Şikayetler</string>
     <string name="settings_feedback_sub">Görüş ve önerilerinizi bize iletin</string>
+    <string name="settings_privacy">Gizlilik Politikası</string>
+    <string name="settings_privacy_sub">Verilerinizin nasıl işlendiğini okuyun</string>
     <string name="feedback_title">Öneri ve Şikayetler</string>
     <string name="feedback_subtitle">Mesajınızı yazın ve gönder\'e dokunun.</string>
     <string name="feedback_category_suggestion">Öneri</string>

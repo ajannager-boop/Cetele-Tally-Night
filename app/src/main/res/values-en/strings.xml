@@ -421,6 +421,8 @@
     <string name="history_winners_format">Winner: %1$s</string>
     <string name="settings_feedback">Suggestions &amp; Feedback</string>
     <string name="settings_feedback_sub">Share your thoughts and suggestions with us</string>
+    <string name="settings_privacy">Privacy Policy</string>
+    <string name="settings_privacy_sub">Read how your data is handled</string>
     <string name="feedback_title">Suggestions &amp; Feedback</string>
     <string name="feedback_subtitle">Write your message and tap Send.</string>
     <string name="feedback_category_suggestion">Suggestion</string>
