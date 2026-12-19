@@ -706,7 +706,7 @@ private fun restoredFor(
 /** Pişti "sides" meta'sını taraf girişlerine çevirir (undo geri yükleme). */
 private fun parsePistiSides(raw: String?, sideCount: Int): List<PistiEngine.SideInput> {
   if (raw.isNullOrBlank()) return emptyList()
-  return raw.split(";").mapNotNull { part ->
+  return raw.split(Regex("[;|]")).mapNotNull { part ->
     val body = part.substringAfter("=", "")
     val fields = body.split(":")
     if (fields.size < 8) return@mapNotNull null
@@ -1482,7 +1482,7 @@ private fun KingPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionS
 }
 
 @Composable
-private fun BatakPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionSnapshot, roundIndex: Int) {
+internal fun BatakPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionSnapshot, roundIndex: Int) {
   val busy by viewModel.actionInProgress.collectAsStateWithLifecycle()
   val players = snapshot.playersSeatOrder
   val config = snapshot.config
@@ -1736,7 +1736,7 @@ private fun BatakPanel(viewModel: GenericGameViewModel, snapshot: GenericSession
 }
 
 @Composable
-private fun PistiPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionSnapshot, roundIndex: Int) {
+internal fun PistiPanel(viewModel: GenericGameViewModel, snapshot: GenericSessionSnapshot, roundIndex: Int) {
   val busy by viewModel.actionInProgress.collectAsStateWithLifecycle()
   val players = snapshot.playersSeatOrder
   val teams = GameDefinitions.isTeams(GameType.PISTI, snapshot.config)
@@ -1923,7 +1923,9 @@ private fun PistiPanel(viewModel: GenericGameViewModel, snapshot: GenericSession
             "side$index=${compInput.pistiCount}:${compInput.valePistiCount}:${compInput.aceCount}:${compInput.jackCount}:" +
               "${if (compInput.hasSinek2) 1 else 0}:${if (compInput.hasKaro10) 1 else 0}:${if (compInput.mostCards) 1 else 0}:" +
               (compInput.cardsTaken?.let { "cards:$it" } ?: "cards:null")
-          }.joinToString(";")
+          // Ayraç "|" olmalı: meta kodlaması ";" ile ayırır, ";" kullanılırsa
+          // ikinci tarafın girişi kaybolur (undo geri yükleme hatasıydı).
+          }.joinToString("|")
         viewModel.saveHand(scores, mapOf("sides" to meta))
       },
       enabled = validationErrors.isEmpty() && !busy,
