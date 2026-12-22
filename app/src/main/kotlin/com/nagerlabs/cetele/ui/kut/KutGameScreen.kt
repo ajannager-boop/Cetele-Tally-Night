@@ -63,11 +63,14 @@ fun KutGameScreen(
   onExitToHome: () -> Unit,
   onNavigateToTaskSelection: () -> Unit,
   onNavigateToScoreEntry: () -> Unit,
+  onFinishGame: () -> Unit,
   modifier: Modifier = Modifier,
   sessionId: Long = 0,
 ) {
   val state by viewModel.uiState.collectAsStateWithLifecycle()
+  val busy by viewModel.actionInProgress.collectAsStateWithLifecycle()
   var showExit by remember { mutableStateOf(false) }
+  var showFinishConfirm by remember { mutableStateOf(false) }
   var showPenaltyDialog by remember { mutableStateOf(false) }
   var deletePenaltyTarget by remember { mutableStateOf<KutPenaltyUi?>(null) }
   val feedback = rememberGameFeedback()
@@ -116,9 +119,11 @@ fun KutGameScreen(
       if (!window.isExpanded) {
         KutGameActions(
           state = state,
+          busy = busy,
           onNavigateToTaskSelection = onNavigateToTaskSelection,
           onNavigateToScoreEntry = onNavigateToScoreEntry,
           onAddPenalty = { showPenaltyDialog = true },
+          onFinishGame = { showFinishConfirm = true },
           modifier = Modifier.padding(16.dp),
         )
       }
@@ -203,9 +208,11 @@ fun KutGameScreen(
     if (window.isExpanded) {
       KutGameActions(
         state = state,
+        busy = busy,
         onNavigateToTaskSelection = onNavigateToTaskSelection,
         onNavigateToScoreEntry = onNavigateToScoreEntry,
         onAddPenalty = { showPenaltyDialog = true },
+        onFinishGame = { showFinishConfirm = true },
         modifier = Modifier.width(AdaptivePanelWidth).padding(top = 16.dp, end = 16.dp, bottom = 16.dp),
       )
     }
@@ -230,6 +237,31 @@ fun KutGameScreen(
       },
       dismissButton = {
         TextButton(onClick = { showExit = false }) { Text(stringResource(R.string.common_cancel)) }
+      },
+    )
+  }
+
+  if (showFinishConfirm) {
+    AlertDialog(
+      modifier = Modifier.dialogMaxWidth(),
+      onDismissRequest = { showFinishConfirm = false },
+      title = { Text(stringResource(R.string.generic_finish_now)) },
+      text = { Text(stringResource(R.string.generic_finish_confirm_message)) },
+      confirmButton = {
+        TextButton(
+          onClick = {
+            showFinishConfirm = false
+            onFinishGame()
+          },
+          enabled = !busy,
+        ) {
+          Text(stringResource(R.string.common_ok))
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { showFinishConfirm = false }) {
+          Text(stringResource(R.string.common_cancel))
+        }
       },
     )
   }
@@ -318,23 +350,28 @@ fun KutGameScreen(
 @Composable
 private fun KutGameActions(
   state: KutGameUiState,
+  busy: Boolean,
   onNavigateToTaskSelection: () -> Unit,
   onNavigateToScoreEntry: () -> Unit,
   onAddPenalty: () -> Unit,
+  onFinishGame: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
     if (state.mode == KutMode.SELECTABLE && state.roundId == null) {
-      Button(onClick = onNavigateToTaskSelection, modifier = Modifier.fillMaxWidth()) {
+      Button(onClick = onNavigateToTaskSelection, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.kut_select_task))
       }
     } else if (state.roundId != null) {
-      Button(onClick = onNavigateToScoreEntry, modifier = Modifier.fillMaxWidth()) {
+      Button(onClick = onNavigateToScoreEntry, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.kut_enter_scores))
       }
-      OutlinedButton(onClick = onAddPenalty, modifier = Modifier.fillMaxWidth()) {
+      OutlinedButton(onClick = onAddPenalty, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.kut_add_penalty))
       }
+    }
+    OutlinedButton(onClick = onFinishGame, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+      Text(stringResource(R.string.generic_finish_now))
     }
   }
 }

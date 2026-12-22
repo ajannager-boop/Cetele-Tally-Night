@@ -5,6 +5,20 @@ import androidx.room.Insert
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 
+data class ActiveGameSummaryRow(
+  val sessionId: Long,
+  val gameType: String,
+  val configJson: String,
+  val createdAt: Long,
+  val playerId: Long,
+  val firstName: String,
+  val lastName: String,
+  val colorIndex: Int,
+  val archived: Boolean,
+  val seatOrder: Int,
+  val roundCount: Int,
+)
+
 @Dao
 interface GameSessionDao {
   @Insert suspend fun insert(session: GameSessionEntity): Long
@@ -29,6 +43,47 @@ interface GameSessionDao {
     "SELECT * FROM game_sessions WHERE status = 'ACTIVE' ORDER BY createdAt DESC LIMIT :limit"
   )
   fun observeActiveAll(limit: Int): Flow<List<GameSessionEntity>>
+
+  @Query(
+    """
+    SELECT
+      gs.id AS sessionId,
+      gs.gameType AS gameType,
+      gs.configJson AS configJson,
+      gs.createdAt AS createdAt,
+      p.id AS playerId,
+      p.firstName AS firstName,
+      p.lastName AS lastName,
+      p.colorIndex AS colorIndex,
+      p.archived AS archived,
+      sp.seatOrder AS seatOrder,
+      COALESCE(round_counts.roundCount, 0) AS roundCount
+    FROM game_sessions AS gs
+    INNER JOIN session_players AS sp ON sp.sessionId = gs.id
+    INNER JOIN players AS p ON p.id = sp.playerId
+    LEFT JOIN (
+      SELECT r.sessionId AS sessionId, COUNT(DISTINCT r.id) AS roundCount
+      FROM rounds AS r
+      INNER JOIN score_entries AS se ON se.roundId = r.id
+      WHERE r.sessionId IN (
+        SELECT id FROM game_sessions
+        WHERE status = 'ACTIVE'
+        ORDER BY createdAt DESC
+        LIMIT :limit
+      )
+      GROUP BY r.sessionId
+    ) AS round_counts ON round_counts.sessionId = gs.id
+    WHERE gs.status = 'ACTIVE'
+      AND gs.id IN (
+        SELECT id FROM game_sessions
+        WHERE status = 'ACTIVE'
+        ORDER BY createdAt DESC
+        LIMIT :limit
+      )
+    ORDER BY gs.createdAt DESC, sp.seatOrder ASC
+    """
+  )
+  fun observeActiveSummaryRows(limit: Int): Flow<List<ActiveGameSummaryRow>>
 
   @Query("DELETE FROM session_players WHERE sessionId = :sessionId")
   suspend fun deletePlayersBySession(sessionId: Long)

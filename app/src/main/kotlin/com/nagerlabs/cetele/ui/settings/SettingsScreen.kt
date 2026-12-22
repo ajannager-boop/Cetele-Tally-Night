@@ -49,6 +49,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nagerlabs.cetele.R
+import com.nagerlabs.cetele.core.data.BackupManager
 import com.nagerlabs.cetele.core.data.GenericGameRepository
 import com.nagerlabs.cetele.core.data.AppSettings
 import com.nagerlabs.cetele.core.data.LanguageSetting
@@ -118,6 +119,7 @@ fun SettingsScreen(
   val scope = rememberCoroutineScope()
   var backupMessage by remember { mutableStateOf<String?>(null) }
   var pendingImportText by remember { mutableStateOf<String?>(null) }
+  var pendingImportPreview by remember { mutableStateOf<BackupManager.BackupPreview?>(null) }
   val exportLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
       if (uri != null) {
@@ -168,11 +170,19 @@ fun SettingsScreen(
             }
           }
           val text = result.getOrNull()
+          val preview =
+            text?.let {
+              withContext(Dispatchers.Default) { backupRepository.previewBackupJson(it) }
+            }
           when {
             result.isFailure -> backupMessage = backupErrorText
             text == null -> backupMessage = backupTooLargeText
             text.isBlank() -> backupMessage = backupErrorText
-            else -> pendingImportText = text
+            preview == null -> backupMessage = backupErrorText
+            else -> {
+              pendingImportText = text
+              pendingImportPreview = preview
+            }
           }
         }
       }
@@ -403,14 +413,33 @@ fun SettingsScreen(
     if (pendingImportText != null) {
       AlertDialog(
         modifier = Modifier.dialogMaxWidth(),
-        onDismissRequest = { pendingImportText = null },
+        onDismissRequest = {
+          pendingImportText = null
+          pendingImportPreview = null
+        },
         title = { Text(stringResource(R.string.backup_import)) },
-        text = { Text(stringResource(R.string.backup_import_confirm)) },
+        text = {
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            pendingImportPreview?.let { preview ->
+              Text(
+                stringResource(
+                  R.string.backup_import_summary,
+                  preview.playerCount,
+                  preview.gameCount,
+                  preview.activeGameCount,
+                  preview.roundCount,
+                )
+              )
+            }
+            Text(stringResource(R.string.backup_import_confirm))
+          }
+        },
         confirmButton = {
           TextButton(
             onClick = {
               val text = pendingImportText ?: return@TextButton
               pendingImportText = null
+              pendingImportPreview = null
               scope.launch {
                 val ok = backupRepository.importBackupJson(text)
                 backupMessage = if (ok) backupImportDoneText else backupErrorText
@@ -421,9 +450,12 @@ fun SettingsScreen(
           }
         },
         dismissButton = {
-          TextButton(onClick = { pendingImportText = null }) {
-            Text(stringResource(R.string.common_cancel))
-          }
+          TextButton(
+            onClick = {
+              pendingImportText = null
+              pendingImportPreview = null
+            }
+          ) { Text(stringResource(R.string.common_cancel)) }
         },
       )
     }

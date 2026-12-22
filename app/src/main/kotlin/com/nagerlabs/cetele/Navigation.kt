@@ -226,6 +226,12 @@ fun MainNavigation(
             onExitToHome = { popToRoot() },
             onNavigateToTaskSelection = { push(KutTaskSelection) },
             onNavigateToScoreEntry = { push(KutScoreEntry) },
+            onFinishGame = {
+              kutGameViewModel.finishGame {
+                popToRoot()
+                push(KutFinish)
+              }
+            },
           )
         }
         entry<KutTaskSelection> {

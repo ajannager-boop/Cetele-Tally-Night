@@ -4,6 +4,10 @@
 
     <string name="home_tagline">Scorebook · Tally Night</string>
     <string name="home_new_game">New Game</string>
+    <string name="home_continue_game">Continue Game</string>
+    <string name="home_other_active_games">Other games in progress (%1$d)</string>
+    <string name="home_expand_other_games">Show other games</string>
+    <string name="home_collapse_other_games">Hide other games</string>
     <string name="home_new_game_sub">Choose a game and start</string>
     <string name="home_players">Players</string>
     <string name="home_history">Game History</string>
@@ -411,6 +415,9 @@
     <string name="generic_none">None</string>
     <string name="generic_rematch">Rematch</string>
     <string name="generic_home_button">Home</string>
+    <string name="generic_game_not_found">No game in progress was found.</string>
+    <string name="generic_load_error">The game could not be loaded. Try again.</string>
+    <string name="generic_retry">Retry</string>
     <string name="generic_resume_title">Game in Progress</string>
     <string name="generic_penalty_title">In-Hand Penalties</string>
     <string name="generic_select_winner_title">Select Winner</string>
@@ -444,6 +451,7 @@
     <string name="feedback_retry">Try again</string>
     <string name="feedback_privacy_note">Privacy: When you tap Send, your name (if provided), your message and device info (app version, Android version, device model, language) are sent to us. Your game data stays on your device and is not sent.</string>
     <string name="common_undo">Undo</string>
+    <string name="generic_undo_saved_hand">Undo Last Hand</string>
     <string name="undo_confirm_message">The last saved hand will be deleted. Are you sure?</string>
     <string name="generic_leader_gap_format">Leader: %1$s · Gap: %2$s</string>
     <string name="generic_dealer_format">Dealer: %1$s</string>
@@ -564,6 +572,7 @@
     <string name="backup_export_done">Backup saved.</string>
     <string name="backup_import_done">Backup restored.</string>
     <string name="backup_import_confirm">Current data will be deleted and the backup loaded. Are you sure?</string>
+    <string name="backup_import_summary">Backup contains %1$d players, %2$d games (%3$d in progress), and %4$d round records.</string>
     <string name="backup_error">The operation failed.</string>
     <string name="backup_too_large">File is too large (max 10 MB).</string>
     <string name="history_edit_title">Edit Hand</string>
@@ -602,7 +611,7 @@
     <string name="stepper_decrease_format">Decrease %1$s</string>
     <string name="stepper_value_label">Value</string>
     <string name="king_early_finish_note">The game ended early with a King made; totals are running totals and are not expected to balance.</string>
-    <string name="generic_finish_confirm_message">The game will be finished now and the result screen will open. Are you sure?</string>
+    <string name="generic_finish_confirm_message">The game will finish now. Only saved scores will be included; unsaved entries will be discarded.</string>
     <string name="generic_result_start_offset_note">Totals include the starting points.</string>
     <string name="batak_zero_bid_format">Bid Amount (e.g. −%1$d)</string>
     <string name="stats_by_game_format">%1$s: avg %2$s · best %3$d · worst %4$d (%5$d games)</string>

@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import com.nagerlabs.cetele.R
 import com.nagerlabs.cetele.core.data.CustomGameRepository
@@ -133,8 +135,10 @@ class ScreensFlowUiTest {
 
     // İsim kurası: boşken hata, isim girince sonuç.
     composeRule
+      .onNode(hasScrollToNodeAction())
+      .performScrollToNode(hasText(TestFixtures.string(R.string.tools_name_pick)))
+    composeRule
       .onNodeWithText(TestFixtures.string(R.string.tools_name_pick))
-      .performScrollTo()
       .performClick()
     composeRule
       .onNodeWithText(TestFixtures.string(R.string.tools_name_empty))
@@ -145,8 +149,10 @@ class ScreensFlowUiTest {
       .performScrollTo()
       .performTextInput("Ahmet\nMehmet")
     composeRule
+      .onNode(hasScrollToNodeAction())
+      .performScrollToNode(hasText(TestFixtures.string(R.string.tools_name_pick)))
+    composeRule
       .onNodeWithText(TestFixtures.string(R.string.tools_name_pick))
-      .performScrollTo()
       .performClick()
     // Seçilen isim, metin alanındaki içerikten ayrı bir düğüm olarak görünür.
     composeRule.waitUntil(timeoutMillis = 5_000) {

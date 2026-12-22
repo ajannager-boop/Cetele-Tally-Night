@@ -146,6 +146,15 @@ class KutGameRepository(private val db: AppDatabase) {
     }
   }
 
+  suspend fun clearRoundScores(roundId: Long) {
+    db.withTransaction {
+      scoreDao.deleteByRound(roundId)
+      penaltyDao.getByRound(roundId)
+        .filter { it.typeKey == KutEngine.SPEAKER_BONUS_TYPE_KEY }
+        .forEach { penaltyDao.deleteById(it.id) }
+    }
+  }
+
   suspend fun addPenalty(
     roundId: Long,
     sessionPlayerId: Long,

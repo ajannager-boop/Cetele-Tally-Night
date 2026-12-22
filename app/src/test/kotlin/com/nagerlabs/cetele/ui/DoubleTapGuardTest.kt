@@ -37,6 +37,7 @@ class ScoreInputTest {
     assertNull(parseManualScore("-"))
     assertNull(parseManualScore("999999999999"))
     assertNull(parseManualScore("12a"))
+    assertNull(parseManualScore("100+50-25"))
   }
 
   @Test

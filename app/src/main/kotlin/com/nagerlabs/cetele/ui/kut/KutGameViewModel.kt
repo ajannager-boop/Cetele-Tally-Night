@@ -45,6 +45,7 @@ data class KutGameUiState(
   val totals: Map<Long, Int> = emptyMap(),
   val penalties: List<KutPenaltyUi> = emptyList(),
   val scoresThisRound: Map<Long, Int> = emptyMap(),
+  val scoreInputResetToken: Int = 0,
   val taskKeys: List<String> = emptyList(),
   val customSeriesId: Long? = null,
   val customSeriesName: String? = null,
@@ -275,6 +276,40 @@ class KutGameViewModel(
       onSaved()
       } catch (_: SQLiteConstraintException) {
         // Çift dokunma kısıta çarptıysa crash yerine yok say.
+      } finally {
+        roundGuard.release()
+      }
+    }
+  }
+
+  fun undoSavedScores(onUndone: () -> Unit) {
+    val state = _uiState.value
+    val roundId = state.roundId ?: return
+    if (state.scoresThisRound.isEmpty() || !roundGuard.tryAcquire()) return
+    viewModelScope.launch {
+      try {
+        repository.clearRoundScores(roundId)
+        val snapshot = repository.loadSnapshot(state.sessionId) ?: return@launch
+        val totals =
+          repository.totalsByPlayerId(snapshot.sessionId, snapshot.sessionPlayerIdByPlayerId)
+        val completedTaskKeys =
+          snapshot.rounds
+            .filter { it.scoresByPlayerId.size >= snapshot.playersSeatOrder.size }
+            .map { it.taskKey }
+            .filter { it.isNotBlank() }
+            .toSet()
+        _uiState.update {
+          it.copy(
+            scoresThisRound = emptyMap(),
+            scoreInputResetToken = it.scoreInputResetToken + 1,
+            totals = totals,
+            completedTaskKeys = completedTaskKeys,
+          )
+        }
+        roundGuard.release()
+        onUndone()
+      } catch (_: SQLiteConstraintException) {
+        // DB yarışında kayıt değiştiyse ekranda kalıp güncel durumu koru.
       } finally {
         roundGuard.release()
       }

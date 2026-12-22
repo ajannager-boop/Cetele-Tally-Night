@@ -24,6 +24,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Handyman
 import androidx.compose.material.icons.rounded.History
@@ -43,6 +45,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -127,6 +130,7 @@ fun HomeScreen(
   var deleteTarget by remember {
     mutableStateOf<com.nagerlabs.cetele.core.data.ActiveGameSummary?>(null)
   }
+  var otherActiveGamesExpanded by rememberSaveable { mutableStateOf(false) }
   val window = rememberAdaptiveWindow()
 
   BrandBackground(modifier = modifier) {
@@ -138,47 +142,73 @@ fun HomeScreen(
       item { HomeHeader(onSettings = { onNavigate(Settings) }) }
       item { NewGameHero(onClick = { onNavigate(Games) }) }
 
-      if (activeGames.isNotEmpty()) {
+      activeGames.firstOrNull()?.let { latestGame ->
         item {
           SectionTitle(
             icon = Icons.Rounded.PlayArrow,
-            text = stringResource(R.string.home_active_games),
+            text = stringResource(R.string.home_continue_game),
           )
         }
-        if (window.isWide) {
-          items(activeGames.chunked(2), key = { it.first().sessionId }) { rowGames ->
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-              rowGames.forEach { game ->
-                Box(modifier = Modifier.weight(1f)) {
-                  ActiveGameCard(
-                    game = game,
-                    onClick = {
-                      if (game.gameType == GameType.KUT) {
-                        onNavigate(KutGame(game.sessionId))
-                      } else {
-                        onNavigate(GenericGame(game.gameType.name, sessionId = game.sessionId))
-                      }
-                    },
-                    onDelete = { deleteTarget = game },
-                  )
+        item {
+          ActiveGameCard(
+            game = latestGame,
+            onClick = {
+              if (latestGame.gameType == GameType.KUT) {
+                onNavigate(KutGame(latestGame.sessionId))
+              } else {
+                onNavigate(GenericGame(latestGame.gameType.name, sessionId = latestGame.sessionId))
+              }
+            },
+            onDelete = { deleteTarget = latestGame },
+          )
+        }
+
+        val otherGames = activeGames.drop(1)
+        if (otherGames.isNotEmpty()) {
+          item {
+            OtherActiveGamesToggle(
+              count = otherGames.size,
+              expanded = otherActiveGamesExpanded,
+              onClick = { otherActiveGamesExpanded = !otherActiveGamesExpanded },
+            )
+          }
+          if (otherActiveGamesExpanded) {
+            if (window.isWide) {
+              items(otherGames.chunked(2), key = { it.first().sessionId }) { rowGames ->
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                  rowGames.forEach { game ->
+                    Box(modifier = Modifier.weight(1f)) {
+                      ActiveGameCard(
+                        game = game,
+                        onClick = {
+                          if (game.gameType == GameType.KUT) {
+                            onNavigate(KutGame(game.sessionId))
+                          } else {
+                            onNavigate(GenericGame(game.gameType.name, sessionId = game.sessionId))
+                          }
+                        },
+                        onDelete = { deleteTarget = game },
+                      )
+                    }
+                  }
+                  if (rowGames.size == 1) Spacer(modifier = Modifier.weight(1f))
                 }
               }
-              if (rowGames.size == 1) Spacer(modifier = Modifier.weight(1f))
+            } else {
+              items(otherGames, key = { it.sessionId }) { game ->
+                ActiveGameCard(
+                  game = game,
+                  onClick = {
+                    if (game.gameType == GameType.KUT) {
+                      onNavigate(KutGame(game.sessionId))
+                    } else {
+                      onNavigate(GenericGame(game.gameType.name, sessionId = game.sessionId))
+                    }
+                  },
+                  onDelete = { deleteTarget = game },
+                )
+              }
             }
-          }
-        } else {
-          items(activeGames, key = { it.sessionId }) { game ->
-            ActiveGameCard(
-              game = game,
-              onClick = {
-                if (game.gameType == GameType.KUT) {
-                  onNavigate(KutGame(game.sessionId))
-                } else {
-                  onNavigate(GenericGame(game.gameType.name, sessionId = game.sessionId))
-                }
-              },
-              onDelete = { deleteTarget = game },
-            )
           }
         }
       }
@@ -299,6 +329,40 @@ fun HomeScreen(
         }
       },
     )
+  }
+}
+
+@Composable
+private fun OtherActiveGamesToggle(count: Int, expanded: Boolean, onClick: () -> Unit) {
+  Card(
+    onClick = onClick,
+    modifier = Modifier.fillMaxWidth(),
+    shape = RoundedCornerShape(20.dp),
+    colors =
+      CardDefaults.cardColors(
+        containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f)
+      ),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Text(
+        text = stringResource(R.string.home_other_active_games, count),
+        modifier = Modifier.weight(1f),
+        style = MaterialTheme.typography.titleSmall,
+      )
+      Icon(
+        imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+        contentDescription =
+          stringResource(
+            if (expanded) R.string.home_collapse_other_games else R.string.home_expand_other_games
+          ),
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
   }
 }
 

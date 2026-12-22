@@ -14,15 +14,24 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,6 +45,7 @@ import com.nagerlabs.cetele.games.kut.KutTask
 import com.nagerlabs.cetele.util.shareScoreSnapshot
 import com.nagerlabs.cetele.ui.design.BrandCard
 import com.nagerlabs.cetele.ui.design.adaptiveContent
+import com.nagerlabs.cetele.ui.design.dialogMaxWidth
 import com.nagerlabs.cetele.ui.design.GameFeedbackKind
 import com.nagerlabs.cetele.ui.design.rememberGameFeedback
 
@@ -53,9 +63,29 @@ fun KutResultScreen(
   val busy by viewModel.actionInProgress.collectAsStateWithLifecycle()
   val appContext = LocalContext.current
   val currentTask = state.currentTaskKey?.let { KutTask.byKey(it) }
+  val snackbarHostState = remember { SnackbarHostState() }
+  val savedText = stringResource(R.string.generic_hand_saved)
+  val undoText = stringResource(R.string.generic_undo_saved_hand)
+  var confirmEarlyFinish by remember { mutableStateOf(false) }
+
+  LaunchedEffect(state.sessionId, state.roundId, state.scoresThisRound) {
+    if (state.roundId != null && state.scoresThisRound.isNotEmpty()) {
+      val result =
+        snackbarHostState.showSnackbar(
+          message = savedText,
+          actionLabel = undoText,
+          withDismissAction = true,
+          duration = SnackbarDuration.Short,
+        )
+      if (result == SnackbarResult.ActionPerformed) {
+        viewModel.undoSavedScores(onUndone = onEditScores)
+      }
+    }
+  }
 
   Scaffold(containerColor = Color.Transparent, 
     modifier = modifier,
+    snackbarHost = { SnackbarHost(snackbarHostState) },
     topBar = { KutTopBar(title = stringResource(R.string.kut_result_title), onBack = onBack) },
     bottomBar = {
       Column(
@@ -76,6 +106,13 @@ fun KutResultScreen(
             modifier = Modifier.fillMaxWidth(),
           ) {
             Text(stringResource(R.string.kut_next_round))
+          }
+          OutlinedButton(
+            onClick = { confirmEarlyFinish = true },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Text(stringResource(R.string.generic_finish_now))
           }
         }
         OutlinedButton(onClick = onEditScores, modifier = Modifier.fillMaxWidth()) {
@@ -116,6 +153,31 @@ fun KutResultScreen(
               fontWeight = FontWeight.Bold,
             )
           }
+        }
+
+        if (confirmEarlyFinish) {
+          AlertDialog(
+            modifier = Modifier.dialogMaxWidth(),
+            onDismissRequest = { confirmEarlyFinish = false },
+            title = { Text(stringResource(R.string.generic_finish_now)) },
+            text = { Text(stringResource(R.string.generic_finish_confirm_message)) },
+            confirmButton = {
+              TextButton(
+                onClick = {
+                  confirmEarlyFinish = false
+                  onFinishGame()
+                },
+                enabled = !busy,
+              ) {
+                Text(stringResource(R.string.common_ok))
+              }
+            },
+            dismissButton = {
+              TextButton(onClick = { confirmEarlyFinish = false }) {
+                Text(stringResource(R.string.common_cancel))
+              }
+            },
+          )
         }
       }
       item {
