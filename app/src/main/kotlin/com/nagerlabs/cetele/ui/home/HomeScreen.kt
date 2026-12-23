@@ -62,6 +62,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.nagerlabs.cetele.BuildConfig
 import com.nagerlabs.cetele.Games
 import com.nagerlabs.cetele.GenericGame
 import com.nagerlabs.cetele.History
@@ -297,7 +298,7 @@ fun HomeScreen(
       }
       item {
         Text(
-          text = stringResource(R.string.home_footer),
+          text = stringResource(R.string.home_footer, BuildConfig.VERSION_NAME),
           modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),

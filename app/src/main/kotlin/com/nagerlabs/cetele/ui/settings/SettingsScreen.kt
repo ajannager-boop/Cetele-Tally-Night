@@ -401,7 +401,7 @@ fun SettingsScreen(
                 fontWeight = FontWeight.SemiBold,
               )
               Text(
-                stringResource(R.string.settings_version),
+                stringResource(R.string.settings_version, com.nagerlabs.cetele.BuildConfig.VERSION_NAME),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
