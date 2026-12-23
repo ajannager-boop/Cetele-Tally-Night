@@ -16,6 +16,13 @@ import org.json.JSONObject
  */
 object BackupManager {
 
+  data class BackupPreview(
+    val playerCount: Int,
+    val gameCount: Int,
+    val activeGameCount: Int,
+    val roundCount: Int,
+  )
+
   /** İçe aktarılabilecek en büyük yedek dosyası (10 MB). */
   const val MAX_BACKUP_BYTES = 10 * 1024 * 1024
 
@@ -220,6 +227,17 @@ object BackupManager {
         false
       }
     }
+
+  fun previewJson(text: String): BackupPreview? {
+    if (text.length > MAX_BACKUP_BYTES) return null
+    val parsed = parseAndValidate(text) ?: return null
+    return BackupPreview(
+      playerCount = parsed.players.size,
+      gameCount = parsed.sessions.size,
+      activeGameCount = parsed.sessions.count { it.status == "ACTIVE" },
+      roundCount = parsed.rounds.size,
+    )
+  }
 
   internal data class ParsedBackup(
     val players: List<PlayerEntity>,

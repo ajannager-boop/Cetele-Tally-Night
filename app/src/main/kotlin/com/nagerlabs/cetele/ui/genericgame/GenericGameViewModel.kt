@@ -1,6 +1,7 @@
 package com.nagerlabs.cetele.ui.genericgame
 
 import android.database.sqlite.SQLiteConstraintException
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nagerlabs.cetele.core.data.CustomGameRepository
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 data class GenericSetupUiState(
@@ -53,6 +55,7 @@ data class GenericGameUiState(
   val currentRoundId: Long? = null,
   val finished: Boolean = false,
   val kingMade: Boolean = false,
+  val loadError: Boolean = false,
 ) {
   val roundIndex: Int get() = (snapshot?.rounds?.size ?: 0) + 1
   val isFinished: Boolean get() = finished || snapshot?.finishedAt != null
@@ -218,17 +221,30 @@ class GenericGameViewModel(
     }
     if (loadJob?.isActive == true) return
     loadJob = viewModelScope.launch {
-      gameState.update { it.copy(loading = true) }
-      val snapshot =
-        if (sessionId > 0) genericRepository.loadSnapshot(sessionId)
-        else genericRepository.loadLatestActiveSnapshot(type)
-      gameState.value =
-        GenericGameUiState(
-          snapshot = snapshot,
-          loading = false,
-          finished = snapshot?.finishedAt != null,
-        )
+      gameState.value = GenericGameUiState(loading = true)
+      try {
+        val snapshot =
+          if (sessionId > 0) genericRepository.loadSnapshot(sessionId)
+          else genericRepository.loadLatestActiveSnapshot(type)
+        gameState.value =
+          GenericGameUiState(
+            snapshot = snapshot,
+            loading = false,
+            finished = snapshot?.finishedAt != null,
+          )
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        // SQLite dışı hatalar da (bozuk meta, eşleme vb.) çökertmek yerine
+        // hata ekranına düşer; CancellationException yukarıda yeniden fırlatılır.
+        reportLoadFailure(e)
+      }
     }
+  }
+
+  private fun reportLoadFailure(error: Exception) {
+    Log.e(TAG, "Unable to load game snapshot", error)
+    gameState.value = GenericGameUiState(loading = false, loadError = true)
   }
 
   private suspend fun ensureRound(snapshot: GenericSessionSnapshot, meta: Map<String, String>): Long {
@@ -381,7 +397,7 @@ class GenericGameViewModel(
    * Oyun bitmişse (örn. King Tek Başına erken bitişi) oyun yeniden açılır ve
    * kazanan meta'sı temizlenir.
    */
-  fun undoLastHand() {
+  fun undoLastHand(expectedSessionId: Long? = null, expectedRoundIndex: Int? = null) {
     val snapshot = gameState.value.snapshot ?: return
     val wasFinished = gameState.value.isFinished
     // "ignored" King elinde skor yazılmaz; o tur meta'sındaki kingMade
@@ -391,6 +407,12 @@ class GenericGameViewModel(
         .filter { it.scoresByPlayerId.isNotEmpty() || it.meta["kingMade"] == "1" }
         .maxByOrNull { it.roundIndex }
         ?: return
+    if (
+      (expectedSessionId != null && snapshot.sessionId != expectedSessionId) ||
+        (expectedRoundIndex != null && lastRound.roundIndex != expectedRoundIndex)
+    ) {
+      return
+    }
     if (!actionGuard.tryAcquire()) return
     viewModelScope.launch {
       try {
@@ -506,5 +528,9 @@ class GenericGameViewModel(
       return displayTotals.values.any { it <= 0 }
     }
     return false
+  }
+
+  private companion object {
+    const val TAG = "GenericGameViewModel"
   }
 }

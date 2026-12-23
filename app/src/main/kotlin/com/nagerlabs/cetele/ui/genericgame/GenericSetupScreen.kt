@@ -122,8 +122,8 @@ fun GenericSetupScreen(
       contentPadding = PaddingValues(16.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      item { Text(stringResource(R.string.generic_setup_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
-      item { GenericOptions(type = type, config = config, onChange = viewModel::setConfig) }
+      // Standart düzen (Küt ile aynı): önce oyuncu seçimi, sonra kurulum.
+      item { Text(stringResource(R.string.kut_select_players_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
       items(state.players, key = { it.id }) { player ->
         PlayerSelectRow(
           player = player,
@@ -137,6 +137,8 @@ fun GenericSetupScreen(
           Text(stringResource(R.string.players_add), modifier = Modifier.padding(start = 8.dp))
         }
       }
+      item { Text(stringResource(R.string.generic_setup_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+      item { GenericOptions(type = type, config = config, onChange = viewModel::setConfig) }
     }
   }
 

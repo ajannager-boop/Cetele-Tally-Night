@@ -21,5 +21,16 @@ fun sanitizeManualScoreInput(value: String): String {
   return if (negative) "-$digits" else digits
 }
 
+/** Küt skor girişi: yalnız rakam (negatif/ifade yok), en çok 7 hane. */
+fun sanitizeNonNegativeScoreInput(value: String): String =
+  value.filter { it.isDigit() }.take(7)
+
+/** Küt skor metni: boş/geçersiz/negatif null; üst sınır [MAX_MANUAL_SCORE]. */
+fun parseNonNegativeScore(text: String): Int? {
+  val trimmed = text.trim()
+  if (trimmed.isEmpty()) return null
+  return trimmed.toIntOrNull()?.takeIf { it in 0..MAX_MANUAL_SCORE }
+}
+
 /** 101 kalan taş girişi: yalnız rakam, en çok 4 hane (değer motorda da clamp'lenir). */
 fun sanitizeRemainingInput(value: String): String = value.filter { it.isDigit() }.take(4)

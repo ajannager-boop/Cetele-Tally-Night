@@ -150,6 +150,23 @@ class GenericFlowUiTest {
   }
 
   @Test
+  fun snapshotLoadFailureShowsRetryAction() {
+    val db = TestFixtures.inMemoryDb()
+    val viewModel = TestFixtures.viewModel(db)
+    db.close()
+
+    composeRule.setContent {
+      TestTheme {
+        GenericGameScreen(viewModel = viewModel, gameType = GameType.TAVLA, onExitHome = {})
+      }
+    }
+
+    composeRule.waitUntil(timeoutMillis = 10_000) { viewModel.uiState.value.loadError }
+    composeRule.onNodeWithText(TestFixtures.string(R.string.generic_load_error)).assertIsDisplayed()
+    composeRule.onNodeWithText(TestFixtures.string(R.string.generic_retry)).assertIsEnabled()
+  }
+
+  @Test
   fun king_setupStartSaveHandFinish() {
     val (db, viewModel) = launchSetup(GameType.KING)
     selectPlayersAndStart(4)
@@ -242,6 +259,26 @@ class GenericFlowUiTest {
     clickPlayerChip("Ahmet")
     clickSaveHand()
     finishAndAssertResult(viewModel)
+    db.close()
+  }
+
+  @Test
+  fun savedHandSnackbarAllowsImmediateUndo() {
+    val (db, viewModel) = launchSetup(GameType.TAVLA)
+    selectPlayersAndStart(2)
+    val snapshot = viewModel.uiState.value.snapshot!!
+    viewModel.saveHand(snapshot.playersSeatOrder.associate { it.id to 10 }, emptyMap())
+    composeRule.waitUntil(timeoutMillis = 10_000) {
+      viewModel.uiState.value.snapshot?.scoredRoundCount == 1
+    }
+
+    composeRule
+      .onNodeWithText(TestFixtures.string(R.string.generic_undo_saved_hand))
+      .assertIsDisplayed()
+      .performClick()
+    composeRule.waitUntil(timeoutMillis = 10_000) {
+      viewModel.uiState.value.snapshot?.scoredRoundCount == 0
+    }
     db.close()
   }
 

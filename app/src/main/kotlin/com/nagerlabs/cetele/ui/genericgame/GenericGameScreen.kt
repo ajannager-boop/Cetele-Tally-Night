@@ -45,8 +45,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -125,6 +127,7 @@ fun GenericGameScreen(
   val snackbarHostState = remember { SnackbarHostState() }
   val scope = rememberCoroutineScope()
   val handSavedText = stringResource(R.string.generic_hand_saved)
+  val undoText = stringResource(R.string.generic_undo_saved_hand)
   var showExit by remember { mutableStateOf(false) }
   val inActiveGame = snapshot != null && !state.isFinished
 
@@ -142,10 +145,27 @@ fun GenericGameScreen(
     val wasFinished = prevFinished
     if (prevScored != null && scoredCount != null && wasFinished != null) {
       when {
-        state.isFinished && !wasFinished -> feedback.play(GameFeedbackKind.FINISH)
+        state.isFinished && !wasFinished -> {
+          snackbarHostState.currentSnackbarData?.dismiss()
+          feedback.play(GameFeedbackKind.FINISH)
+        }
         scoredCount > prevScored -> {
           feedback.play(GameFeedbackKind.SAVE)
-          scope.launch { snackbarHostState.showSnackbar(handSavedText) }
+          val savedRound = snapshot.scoredRounds.maxByOrNull { it.roundIndex }
+          val savedSessionId = snapshot.sessionId
+          scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result =
+              snackbarHostState.showSnackbar(
+                message = handSavedText,
+                actionLabel = undoText,
+                withDismissAction = true,
+                duration = SnackbarDuration.Short,
+              )
+            if (result == SnackbarResult.ActionPerformed && savedRound != null) {
+              viewModel.undoLastHand(savedSessionId, savedRound.roundIndex)
+            }
+          }
         }
       }
     }
@@ -176,10 +196,19 @@ fun GenericGameScreen(
       snapshot == null -> {
         if (state.loading) {
           BrandLoading(modifier = Modifier.padding(innerPadding))
+        } else if (state.loadError) {
+          Box(modifier = Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+              Text(stringResource(R.string.generic_load_error))
+              Button(onClick = { viewModel.loadForGame(gameType, sessionId) }) {
+                Text(stringResource(R.string.generic_retry))
+              }
+            }
+          }
         } else {
           Box(modifier = Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-              Text(stringResource(R.string.history_no_rounds))
+              Text(stringResource(R.string.generic_game_not_found))
               Button(onClick = onExitHome) { Text(stringResource(R.string.generic_home_button)) }
             }
           }

@@ -34,7 +34,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nagerlabs.cetele.R
-import com.nagerlabs.cetele.games.kut.KutEngine
 import com.nagerlabs.cetele.games.kut.KutSpeakerOutcome
 import com.nagerlabs.cetele.games.kut.KutTask
 import com.nagerlabs.cetele.ui.design.BrandCard
@@ -44,6 +43,8 @@ import com.nagerlabs.cetele.ui.design.rememberGameFeedback
 import com.nagerlabs.cetele.ui.rememberSaveableEnum
 import com.nagerlabs.cetele.ui.rememberSaveableFormValue
 import com.nagerlabs.cetele.ui.rememberSaveablePlayerMap
+import com.nagerlabs.cetele.ui.parseNonNegativeScore
+import com.nagerlabs.cetele.ui.sanitizeNonNegativeScoreInput
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
@@ -58,7 +59,8 @@ fun KutScoreEntryScreen(
   val busy by viewModel.actionInProgress.collectAsStateWithLifecycle()
   // Form durumu döndürme/süreç ölümüne dayanıklı: anahtar oturuma bağlı,
   // girdiler (oturum, el) değişince yeni el kayıtlı skorlarla/boş açılır.
-  val formInputs = arrayOf<Any?>(state.sessionId, state.roundIndex)
+  val formInputs =
+    arrayOf<Any?>(state.sessionId, state.roundIndex, state.scoreInputResetToken)
   val texts = rememberSaveablePlayerMap(
     key = "form-kut-${state.sessionId}-texts",
     inputs = formInputs,
@@ -76,7 +78,7 @@ fun KutScoreEntryScreen(
   val existingSpeakerBonus = state.speakerBonusPointsFor(state.speakerPlayerId)
   var speakerOutcome by rememberSaveableEnum(
     key = "form-kut-${state.sessionId}-speakerOutcome",
-    inputs = arrayOf<Any?>(state.sessionId, state.roundIndex, existingSpeakerBonus),
+    inputs = arrayOf<Any?>(state.sessionId, state.roundIndex, existingSpeakerBonus, state.scoreInputResetToken),
   ) {
     when {
       existingSpeakerBonus < 0 -> KutSpeakerOutcome.FINISHED
@@ -104,7 +106,7 @@ fun KutScoreEntryScreen(
           onClick = {
             val parsed =
               state.players.mapNotNull { player ->
-                val value = KutEngine.evaluateScoreExpression(texts[player.id] ?: "")
+                val value = parseKutScore(texts[player.id] ?: "")
                 value?.let { player.id to it }
               }.toMap()
             if (parsed.size == state.players.size) {
@@ -204,7 +206,7 @@ fun KutScoreEntryScreen(
       }
       items(state.players, key = { it.id }) { player ->
         val text = texts[player.id] ?: ""
-        val evaluated = KutEngine.evaluateScoreExpression(text)
+        val parsed = parseKutScore(text)
         val penaltyPoints = state.penaltyPointsFor(player.id)
         BrandCard(modifier = Modifier.fillMaxWidth()) {
           Column(
@@ -228,12 +230,12 @@ fun KutScoreEntryScreen(
               OutlinedTextField(
                 value = text,
                 onValueChange = { newValue ->
-                  texts[player.id] = newValue
+                  texts[player.id] = sanitizeNonNegativeScoreInput(newValue)
                   showError = false
                 },
                 singleLine = true,
-                isError = text.isNotEmpty() && evaluated == null,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                isError = text.isNotEmpty() && parsed == null,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.width(120.dp),
               )
             }
@@ -251,14 +253,6 @@ fun KutScoreEntryScreen(
               if (penaltyPoints > 0) {
                 BoxPenaltyChip(penaltyPoints)
               }
-              if (text.isNotEmpty() && evaluated != null) {
-                Text(
-                  "= $evaluated",
-                  style = MaterialTheme.typography.bodyMedium,
-                  fontWeight = FontWeight.SemiBold,
-                  color = MaterialTheme.colorScheme.primary,
-                )
-              }
             }
           }
         }
@@ -266,6 +260,8 @@ fun KutScoreEntryScreen(
     }
   }
 }
+
+private fun parseKutScore(text: String): Int? = parseNonNegativeScore(text)
 
 @Composable
 private fun KutSpeakerOutcomeChip(label: String, selected: Boolean, onClick: () -> Unit) {

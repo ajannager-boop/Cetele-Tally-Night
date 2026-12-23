@@ -83,6 +83,17 @@ class BackupMigrationTest {
   }
 
   @Test
+  fun backup_previewReportsDataCounts() = runBlocking {
+    val db = TestFixtures.inMemoryDb()
+    seed(db)
+
+    val preview = BackupManager.previewJson(BackupManager.exportJson(db))
+
+    assertEquals(BackupManager.BackupPreview(2, 1, 0, 1), preview)
+    db.close()
+  }
+
+  @Test
   fun backup_oldFormatWithoutArchived_importsAsUnarchived() = runBlocking {
     val source = TestFixtures.inMemoryDb()
     seed(source)

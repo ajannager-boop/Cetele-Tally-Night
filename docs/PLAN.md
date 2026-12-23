@@ -147,8 +147,7 @@ kullanıcı ayarlardan seçebilecek (sistem dili varsayılan).
 **A. Tüm oyunlara ortak (masada hız ve hata önleme):**
 - **Geri Al:** son girilen skor/ceza işlemi tek dokunuşla geri alınır, değerler giriş alanına geri
   doldurulur (yeniden yazma derdi olmadan düzeltme). (Faz 1, ortak skor bileşeninde)
-- **İfade ile puan girişi + büyük tuşlu klavye:** "100+50-25" gibi hesap yazılabilir, anlık sonuç
-  gösterilir; +/- ve temizleme tuşlarıyla masada hızlı giriş. (Faz 1)
+- **İşaretli sayı ile puan girişi:** Skor alanları sayı klavyesi açar; negatif puan girişi desteklenir. (Faz 1)
 - **Ekranı açık tut:** aktif oyun ekranlarında ekranın kararmasını engelleyen ayar seçeneği. (Faz 1)
 - **Lider göstergesi:** skor tablosunda lider taç/rozetli ve herkesin liderle farkı görünür; sütun
   sırası masa düzeninde sabit kalır (sıralama yalnızca sonuç ekranında uygulanır). (Faz 1)

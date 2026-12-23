@@ -71,21 +71,26 @@ class GenericGameRepository(private val db: AppDatabase) {
 
   /** En güncel (varsayılan 10) aktif oyun — Küt dahil tüm türler. */
   fun observeActiveSummaries(limit: Int = 10): Flow<List<ActiveGameSummary>> =
-    sessionDao.observeActiveAll(limit).map { entities ->
-      entities.mapNotNull { entity ->
-        val type = runCatching { GameType.valueOf(entity.gameType) }.getOrNull() ?: return@mapNotNull null
-        val sessionPlayers = sessionDao.getPlayers(entity.id)
-        val playersById = db.playerDao().getAllOnce().associateBy { it.id }
-        val players =
-          sessionPlayers.mapNotNull { sp -> playersById[sp.playerId]?.toDomain() }
-        val scoredRoundIds = scoreDao.getBySession(entity.id).map { it.roundId }.toSet()
+    sessionDao.observeActiveSummaryRows(limit).map { rows ->
+      rows.groupBy { it.sessionId }.values.mapNotNull { sessionRows ->
+        val first = sessionRows.first()
+        val type = runCatching { GameType.valueOf(first.gameType) }.getOrNull() ?: return@mapNotNull null
         ActiveGameSummary(
-          sessionId = entity.id,
+          sessionId = first.sessionId,
           gameType = type,
-          config = KutGameRepository.decodeMeta(entity.configJson),
-          createdAt = entity.createdAt,
-          playersSeatOrder = players,
-          roundCount = roundDao.getBySession(entity.id).count { it.id in scoredRoundIds },
+          config = KutGameRepository.decodeMeta(first.configJson),
+          createdAt = first.createdAt,
+          playersSeatOrder =
+            sessionRows.map { row ->
+              Player(
+                id = row.playerId,
+                firstName = row.firstName,
+                lastName = row.lastName,
+                colorIndex = row.colorIndex,
+                archived = row.archived,
+              )
+            },
+          roundCount = first.roundCount,
         )
       }
     }
@@ -148,6 +153,8 @@ class GenericGameRepository(private val db: AppDatabase) {
   suspend fun getAuditLogs(sessionId: Long): List<AuditLogEntity> = auditLogDao.getBySession(sessionId)
 
   suspend fun exportBackupJson(): String = BackupManager.exportJson(db)
+
+  fun previewBackupJson(text: String): BackupManager.BackupPreview? = BackupManager.previewJson(text)
 
   suspend fun importBackupJson(text: String): Boolean = BackupManager.importJson(db, text)
 
@@ -300,8 +307,7 @@ class GenericGameRepository(private val db: AppDatabase) {
   }
 
   suspend fun loadLatestActiveSnapshot(gameType: GameType): GenericSessionSnapshot? {
-    val entity =
-      runCatching { sessionDao.observeLatestActive(gameType.name).first() }.getOrNull()
+    val entity = sessionDao.observeLatestActive(gameType.name).first()
     return entity?.let { loadSnapshot(it.id) }
   }
 

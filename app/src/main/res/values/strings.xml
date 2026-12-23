@@ -4,6 +4,10 @@
 
     <string name="home_tagline">Skor defteri · Tally Night</string>
     <string name="home_new_game">Yeni Oyun</string>
+    <string name="home_continue_game">Devam Et</string>
+    <string name="home_other_active_games">Diğer devam eden oyunlar (%1$d)</string>
+    <string name="home_expand_other_games">Diğer oyunları göster</string>
+    <string name="home_collapse_other_games">Diğer oyunları gizle</string>
     <string name="home_new_game_sub">Oyun seç ve başlat</string>
     <string name="home_players">Oyuncular</string>
     <string name="home_history">Oyun Geçmişi</string>
@@ -151,7 +155,7 @@
     <string name="kut_special_games">Özel Oyunlar</string>
     <string name="kut_locked_final">Her zaman son oyundur</string>
     <string name="kut_score_entry_title">Puan Girişi</string>
-    <string name="kut_score_entry_sub">Bitiren oyuncuya 0 yazın. Kalan kart puanlarını herkes kendi sayar, toplamı girin. İfade de yazabilirsiniz (örn. 50+35).</string>
+    <string name="kut_score_entry_sub">Bitiren oyuncuya 0 yazın. Kalan kart puanlarını herkes kendi sayar, toplamı girin.</string>
     <string name="kut_finished_quick">Bitti</string>
     <string name="kut_score_entry_error">Tüm oyuncular için geçerli puan girin.</string>
     <string name="kut_result_title">Tur Sonucu</string>
@@ -411,6 +415,9 @@
     <string name="generic_none">Yok</string>
     <string name="generic_rematch">Rövanş</string>
     <string name="generic_home_button">Ana Sayfa</string>
+    <string name="generic_game_not_found">Devam eden oyun bulunamadı.</string>
+    <string name="generic_load_error">Oyun yüklenemedi. Yeniden deneyin.</string>
+    <string name="generic_retry">Yeniden Dene</string>
     <string name="generic_resume_title">Devam Eden Oyun</string>
     <string name="generic_penalty_title">El İçi Cezalar</string>
     <string name="generic_select_winner_title">Kazananı Seç</string>
@@ -444,6 +451,7 @@
     <string name="feedback_retry">Tekrar dene</string>
     <string name="feedback_privacy_note">Gizlilik: Gönder\'e dokunduğunuzda adınız (yazdıysanız), mesajınız ve cihaz bilgisi (uygulama sürümü, Android sürümü, cihaz modeli, dil) bize iletilir. Oyun verileriniz cihazınızda kalır, gönderilmez.</string>
     <string name="common_undo">Geri Al</string>
+    <string name="generic_undo_saved_hand">Son Eli Geri Al</string>
     <string name="undo_confirm_message">Son kaydedilen el silinecek. Emin misiniz?</string>
     <string name="generic_leader_gap_format">Lider: %1$s · Fark: %2$s</string>
     <string name="generic_dealer_format">Dağıtan: %1$s</string>
@@ -564,6 +572,7 @@
     <string name="backup_export_done">Yedek kaydedildi.</string>
     <string name="backup_import_done">Yedek geri yüklendi.</string>
     <string name="backup_import_confirm">Mevcut veriler silinip yedek yüklenecek. Emin misiniz?</string>
+    <string name="backup_import_summary">Yedekte %1$d oyuncu, %2$d oyun (%3$d devam ediyor) ve %4$d el/tur kaydı var.</string>
     <string name="backup_error">İşlem başarısız oldu.</string>
     <string name="backup_too_large">Dosya çok büyük (en fazla 10 MB).</string>
     <string name="history_edit_title">Eli Düzenle</string>
@@ -602,7 +611,7 @@
     <string name="stepper_decrease_format">%1$s azalt</string>
     <string name="stepper_value_label">Değer</string>
     <string name="king_early_finish_note">Oyun King Tek Başına ile erken bitti; toplamlar ara toplamdır, dengede olması beklenmez.</string>
-    <string name="generic_finish_confirm_message">Oyun şimdi bitirilecek ve sonuç ekranına geçilecek. Emin misiniz?</string>
+    <string name="generic_finish_confirm_message">Oyun şimdi bitirilecek; yalnızca kaydedilmiş skorlar sonuçlara dahil edilecek. Kaydedilmemiş girişler silinecek.</string>
     <string name="generic_result_start_offset_note">Toplamlar başlangıç puanı dahildir.</string>
     <string name="batak_zero_bid_format">İhale Kadar (örn. −%1$d)</string>
     <string name="stats_by_game_format">%1$s: ort. %2$s · en iyi %3$d · en kötü %4$d (%5$d maç)</string>

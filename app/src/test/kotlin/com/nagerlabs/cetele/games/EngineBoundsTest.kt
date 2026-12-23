@@ -20,18 +20,6 @@ class EngineBoundsTest {
   // ---- Küt ----
 
   @Test
-  fun kut_evaluateScoreExpression_overflowRejected() {
-    assertEquals(1_000_000, KutEngine.evaluateScoreExpression("1000000"))
-    assertEquals(-1_000_000, KutEngine.evaluateScoreExpression("-1000000"))
-    assertEquals(1_000_000, KutEngine.evaluateScoreExpression("500000+500000"))
-    assertNull(KutEngine.evaluateScoreExpression("1000001"))
-    assertNull(KutEngine.evaluateScoreExpression("2147483647+1"))
-    assertNull(KutEngine.evaluateScoreExpression("999999999999999999999"))
-    assertNull(KutEngine.evaluateScoreExpression("999999999+1"))
-    assertNull(KutEngine.evaluateScoreExpression("-999999999999999999999+1"))
-  }
-
-  @Test
   fun kut_speakerPlayerId_extremeRoundIndex() {
     val seats = listOf(10L, 20L, 30L)
     assertEquals(10L, KutEngine.speakerPlayerId(seats, 10L, Int.MAX_VALUE))

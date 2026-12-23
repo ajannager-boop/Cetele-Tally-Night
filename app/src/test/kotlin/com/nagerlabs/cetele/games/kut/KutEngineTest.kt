@@ -3,7 +3,6 @@ package com.nagerlabs.cetele.games.kut
 import com.nagerlabs.cetele.core.data.CustomSeriesRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -150,25 +149,6 @@ class KutEngineTest {
     assertTrue(KutEngine.isUsualPlayerCount(5))
     assertFalse(KutEngine.isUsualPlayerCount(6))
     assertFalse(KutEngine.isUsualPlayerCount(8))
-  }
-
-  @Test
-  fun evaluateScoreExpression_parsesSignedTerms() {
-    assertEquals(85, KutEngine.evaluateScoreExpression("50+35"))
-    assertEquals(50, KutEngine.evaluateScoreExpression("100-50"))
-    assertEquals(125, KutEngine.evaluateScoreExpression("100+50-25"))
-    assertEquals(0, KutEngine.evaluateScoreExpression("0"))
-    assertEquals(-10, KutEngine.evaluateScoreExpression("-10"))
-    assertEquals(90, KutEngine.evaluateScoreExpression(" 90 "))
-  }
-
-  @Test
-  fun evaluateScoreExpression_rejectsInvalid() {
-    assertNull(KutEngine.evaluateScoreExpression(""))
-    assertNull(KutEngine.evaluateScoreExpression("abc"))
-    assertNull(KutEngine.evaluateScoreExpression("50+"))
-    assertNull(KutEngine.evaluateScoreExpression("+"))
-    assertNull(KutEngine.evaluateScoreExpression("5.5"))
   }
 
   @Test
