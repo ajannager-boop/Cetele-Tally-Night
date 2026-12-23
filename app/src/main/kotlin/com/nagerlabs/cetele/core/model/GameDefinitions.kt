@@ -167,6 +167,54 @@ object GameDefinitions {
     }
   }
 
+  /**
+   * İki adımlı kurulumun 1. adımında (oyuncu seçimi) geçerli oyuncu sayıları.
+   * Mod henüz seçilmediği için, herhangi bir modla oynanabilen sayılar geçerli
+   * sayılır: Batak 3 (gömmeli) veya 4, Pişti 2 (tekli) veya 4 (eşli).
+   * Aksi halde bu modlar 1. adımda hiç seçilemezdi.
+   */
+  fun setupValidPlayerCounts(type: GameType, config: Map<String, String>): List<Int> =
+    when (type) {
+      GameType.KING -> listOf(4)
+      GameType.BATAK -> listOf(3, 4)
+      GameType.PISTI -> listOf(2, 4)
+      GameType.TAVLA -> listOf(2)
+      GameType.OKEY_101, GameType.OKEY_CLASSIC -> listOf(2, 3, 4)
+      GameType.CUSTOM -> (minPlayers(type, config)..maxPlayers(type, config)).toList()
+      else -> (minPlayers(type, config)..maxPlayers(type, config)).toList()
+    }
+
+  /**
+   * 1. adımdan 2. adıma geçerken modu seçilen oyuncu sayısıyla uyumlu hale
+   * getirir (örn. Batak'ta 3 kişi gömmeli, Pişti'de 4 kişi eşli). Sayıya
+   * uyan mevcut seçim korunur; yalnızca uyumsuz mod en yakın geçerli moda
+   * çevrilir, kullanıcı 2. adımda yine değiştirebilir.
+   */
+  fun configForPlayerCount(
+    type: GameType,
+    config: Map<String, String>,
+    count: Int,
+  ): Map<String, String> =
+    when (type) {
+      GameType.BATAK ->
+        when {
+          count == 3 && config["mode"] != BatakEngine.MODE_GOMMELI ->
+            config + ("mode" to BatakEngine.MODE_GOMMELI)
+          count == 4 && config["mode"] == BatakEngine.MODE_GOMMELI ->
+            config + ("mode" to BatakEngine.MODE_AUCTION)
+          else -> config
+        }
+      GameType.PISTI ->
+        when {
+          count == 4 && config["mode"] != "teams" -> config + ("mode" to "teams")
+          count == 2 && config["mode"] == "teams" -> config + ("mode" to "single")
+          else -> config
+        }
+      GameType.OKEY_101, GameType.OKEY_CLASSIC ->
+        if (count != 4 && config["mode"] == "teams") config + ("mode" to "single") else config
+      else -> config
+    }
+
   fun isTeams(type: GameType, config: Map<String, String>): Boolean =
     when (type) {
       GameType.BATAK -> config["mode"] == BatakEngine.MODE_TEAMS

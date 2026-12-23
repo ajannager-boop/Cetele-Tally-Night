@@ -252,6 +252,7 @@
     <string name="generic_end_hands">Sabit El Sayısı</string>
     <string name="generic_players_needed">En az %1$d, en fazla %2$d oyuncu seçin (%3$d seçildi)</string>
     <string name="generic_exact_players_needed">Tam %1$d oyuncu seçin (%2$d seçildi)</string>
+    <string name="generic_players_needed_options">%1$s oyuncu seçin (%2$d seçildi)</string>
     <string name="suit_spades">Maça</string>
     <string name="suit_hearts">Kupa</string>
     <string name="suit_diamonds">Karo</string>

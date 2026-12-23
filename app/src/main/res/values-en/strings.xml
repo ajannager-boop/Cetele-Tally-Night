@@ -252,6 +252,7 @@
     <string name="generic_end_hands">Fixed Number of Hands</string>
     <string name="generic_players_needed">Select between %1$d and %2$d players (%3$d selected)</string>
     <string name="generic_exact_players_needed">Select exactly %1$d players (%2$d selected)</string>
+    <string name="generic_players_needed_options">Select %1$s players (%2$d selected)</string>
     <string name="suit_spades">Spades</string>
     <string name="suit_hearts">Hearts</string>
     <string name="suit_diamonds">Diamonds</string>

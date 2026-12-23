@@ -35,11 +35,14 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,39 +83,90 @@ fun GenericSetupScreen(
   val maxP = GameDefinitions.maxPlayers(type, config)
   val count = state.selectedIds.size
   val valid = GameDefinitions.playerCountValid(type, config, count)
+  // Küt ile aynı iki adımlı akış: 1 oyuncu seçimi, 2 kurulum seçenekleri.
+  // Seçimler ViewModel'de durduğu için adımlar arası geçişte korunur.
+  var step by rememberSaveable { mutableIntStateOf(1) }
+  // 1. adımda mod henüz seçilmediğinden, bir modla oynanabilen her sayı
+  // geçerlidir (Batak 3/4, Pişti 2/4); mod 2. adıma geçerken uyumlanır.
+  val setupCounts = GameDefinitions.setupValidPlayerCounts(type, config)
+  val setupValid = count in setupCounts
   var showAdd by remember { mutableStateOf(false) }
   var starting by remember { mutableStateOf(false) }
 
-  Scaffold(containerColor = Color.Transparent, 
+  BackHandler(enabled = step == 2) { step = 1 }
+
+  Scaffold(containerColor = Color.Transparent,
     modifier = modifier,
     topBar = {
       KutTopBar(
         title = state.customGameName ?: stringResource(type.titleRes),
-        onBack = onBack,
+        onBack = { if (step == 2) step = 1 else onBack() },
       )
     },
     bottomBar = {
       Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-          text =
-            if (minP == maxP) stringResource(R.string.generic_exact_players_needed, minP, count)
-            else stringResource(R.string.generic_players_needed, minP, maxP, count),
-          style = MaterialTheme.typography.bodyMedium,
-          color =
-            if (valid) MaterialTheme.colorScheme.onSurfaceVariant
-            else MaterialTheme.colorScheme.error,
-        )
-        Button(
-          onClick = {
-            if (!starting) {
-              starting = true
-              viewModel.startGame(onStarted)
-            }
-          },
-          enabled = valid && !starting,
-          modifier = Modifier.fillMaxWidth(),
-        ) {
-          Text(stringResource(R.string.generic_start_game))
+        if (step == 1) {
+          Text(
+            text =
+              when {
+                setupCounts.size == 1 ->
+                  stringResource(R.string.generic_exact_players_needed, setupCounts.first(), count)
+                setupCounts == (setupCounts.first()..setupCounts.last()).toList() ->
+                  stringResource(
+                    R.string.generic_players_needed,
+                    setupCounts.first(),
+                    setupCounts.last(),
+                    count,
+                  )
+                else ->
+                  stringResource(
+                    R.string.generic_players_needed_options,
+                    setupCounts.joinToString(" / "),
+                    count,
+                  )
+              },
+            style = MaterialTheme.typography.bodyMedium,
+            color =
+              if (setupValid) MaterialTheme.colorScheme.onSurfaceVariant
+              else MaterialTheme.colorScheme.error,
+          )
+          Button(
+            onClick = {
+              // Modu seçilen oyuncu sayısıyla uyumlu hale getir (örn.
+              // Batak 3 kişi gömmeli); kullanıcı 2. adımda değiştirebilir.
+              GameDefinitions.configForPlayerCount(type, config, count)
+                .forEach { (key, value) ->
+                  if (config[key] != value) viewModel.setConfig(key, value)
+                }
+              step = 2
+            },
+            enabled = setupValid,
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Text(stringResource(R.string.kut_continue))
+          }
+        } else {
+          Text(
+            text =
+              if (minP == maxP) stringResource(R.string.generic_exact_players_needed, minP, count)
+              else stringResource(R.string.generic_players_needed, minP, maxP, count),
+            style = MaterialTheme.typography.bodyMedium,
+            color =
+              if (valid) MaterialTheme.colorScheme.onSurfaceVariant
+              else MaterialTheme.colorScheme.error,
+          )
+          Button(
+            onClick = {
+              if (!starting) {
+                starting = true
+                viewModel.startGame(onStarted)
+              }
+            },
+            enabled = valid && !starting,
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Text(stringResource(R.string.generic_start_game))
+          }
         }
       }
     },
@@ -122,23 +176,25 @@ fun GenericSetupScreen(
       contentPadding = PaddingValues(16.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      // Standart düzen (Küt ile aynı): önce oyuncu seçimi, sonra kurulum.
-      item { Text(stringResource(R.string.kut_select_players_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
-      items(state.players, key = { it.id }) { player ->
-        PlayerSelectRow(
-          player = player,
-          order = state.selectedIds.indexOf(player.id).let { if (it >= 0) it + 1 else null },
-          onToggle = { checked -> viewModel.togglePlayer(player.id, checked) },
-        )
-      }
-      item {
-        OutlinedButton(onClick = { showAdd = true }, modifier = Modifier.fillMaxWidth()) {
-          Icon(Icons.Rounded.Add, contentDescription = null)
-          Text(stringResource(R.string.players_add), modifier = Modifier.padding(start = 8.dp))
+      if (step == 1) {
+        item { Text(stringResource(R.string.kut_select_players_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        items(state.players, key = { it.id }) { player ->
+          PlayerSelectRow(
+            player = player,
+            order = state.selectedIds.indexOf(player.id).let { if (it >= 0) it + 1 else null },
+            onToggle = { checked -> viewModel.togglePlayer(player.id, checked) },
+          )
         }
+        item {
+          OutlinedButton(onClick = { showAdd = true }, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Rounded.Add, contentDescription = null)
+            Text(stringResource(R.string.players_add), modifier = Modifier.padding(start = 8.dp))
+          }
+        }
+      } else {
+        item { Text(stringResource(R.string.generic_setup_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        item { GenericOptions(type = type, config = config, onChange = viewModel::setConfig) }
       }
-      item { Text(stringResource(R.string.generic_setup_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
-      item { GenericOptions(type = type, config = config, onChange = viewModel::setConfig) }
     }
   }
 

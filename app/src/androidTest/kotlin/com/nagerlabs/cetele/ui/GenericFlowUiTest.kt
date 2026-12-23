@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
@@ -85,6 +86,14 @@ class GenericFlowUiTest {
       }
       composeRule.onNodeWithText(name).performScrollTo().performClick()
     }
+    // İki adımlı kurulum: 1. adım oyuncu seçimi → Devam, 2. adım kurulum → Başlat.
+    composeRule
+      .onNodeWithText(TestFixtures.string(R.string.kut_continue))
+      .assertIsEnabled()
+      .performClick()
+    composeRule
+      .onNodeWithText(TestFixtures.string(R.string.generic_setup_title))
+      .assertIsDisplayed()
     composeRule
       .onNodeWithText(TestFixtures.string(R.string.generic_start_game))
       .assertIsEnabled()
@@ -147,6 +156,48 @@ class GenericFlowUiTest {
       .onNode(hasText(name) and hasAnyAncestor(hasClickAction()), useUnmergedTree = true)
       .performScrollTo()
       .performClick()
+  }
+
+  @Test
+  fun setup_twoSteps_validationAndBackPreservesSelection() {
+    val (db, _) = launchSetup(GameType.TAVLA)
+    val continueText = TestFixtures.string(R.string.kut_continue)
+    // 1. adım: oyuncu seçimi; sayı yetersizken Devam kapalı, hata metni görünür.
+    composeRule
+      .onNodeWithText(TestFixtures.string(R.string.kut_select_players_title))
+      .assertIsDisplayed()
+    composeRule.onNodeWithText(continueText).assertIsNotEnabled()
+    composeRule
+      .onNodeWithText(TestFixtures.string(R.string.generic_exact_players_needed, 2, 0))
+      .assertIsDisplayed()
+    // Kurulum seçenekleri 1. adımda yok.
+    assertEquals(
+      0,
+      composeRule
+        .onAllNodesWithText(TestFixtures.string(R.string.generic_setup_title))
+        .fetchSemanticsNodes()
+        .size,
+    )
+    composeRule.onNodeWithText("Ahmet").performScrollTo().performClick()
+    composeRule.onNodeWithText(continueText).assertIsNotEnabled()
+    composeRule.onNodeWithText("Mehmet").performScrollTo().performClick()
+    composeRule.onNodeWithText(continueText).assertIsEnabled().performClick()
+    // 2. adım: kurulum seçenekleri + Başlat.
+    composeRule
+      .onNodeWithText(TestFixtures.string(R.string.generic_setup_title))
+      .assertIsDisplayed()
+    composeRule
+      .onNodeWithText(TestFixtures.string(R.string.generic_start_game))
+      .assertIsEnabled()
+    // Geri: 1. adıma döner, seçimler korunur (Devam hâlâ açık).
+    composeRule
+      .onNodeWithContentDescription(TestFixtures.string(R.string.common_back))
+      .performClick()
+    composeRule
+      .onNodeWithText(TestFixtures.string(R.string.kut_select_players_title))
+      .assertIsDisplayed()
+    composeRule.onNodeWithText(continueText).assertIsEnabled()
+    db.close()
   }
 
   @Test

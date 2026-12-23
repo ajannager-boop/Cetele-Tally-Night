@@ -39,6 +39,74 @@ class GameDefinitionsTest {
   }
 
   @Test
+  fun setupCounts_anyModeCountsValidAtPlayerStep() {
+    // İki adımlı kurulum 1. adım: mod henüz seçilmediğinden bir modla
+    // oynanabilen her sayı geçerli (gömmeli/eşli erişilebilir kalır).
+    assertEquals(listOf(4), GameDefinitions.setupValidPlayerCounts(GameType.KING, emptyMap()))
+    assertEquals(listOf(3, 4), GameDefinitions.setupValidPlayerCounts(GameType.BATAK, emptyMap()))
+    assertEquals(listOf(2, 4), GameDefinitions.setupValidPlayerCounts(GameType.PISTI, emptyMap()))
+    assertEquals(listOf(2), GameDefinitions.setupValidPlayerCounts(GameType.TAVLA, emptyMap()))
+    assertEquals(
+      listOf(2, 3, 4),
+      GameDefinitions.setupValidPlayerCounts(GameType.OKEY_101, emptyMap()),
+    )
+    assertEquals(
+      listOf(2, 3, 4, 5, 6),
+      GameDefinitions.setupValidPlayerCounts(
+        GameType.CUSTOM,
+        mapOf("minP" to "2", "maxP" to "6"),
+      ),
+    )
+  }
+
+  @Test
+  fun configForPlayerCount_alignsModeWithCount() {
+    // Batak: 3 kişi gömmeli, 4 kişi gömmeli olamaz.
+    assertEquals(
+      "gommeli",
+      GameDefinitions.configForPlayerCount(GameType.BATAK, mapOf("mode" to "ihale"), 3)["mode"],
+    )
+    assertEquals(
+      "ihale",
+      GameDefinitions.configForPlayerCount(GameType.BATAK, mapOf("mode" to "gommeli"), 4)["mode"],
+    )
+    // Sayıya uyan seçim korunur.
+    assertEquals(
+      "koz_maca",
+      GameDefinitions.configForPlayerCount(GameType.BATAK, mapOf("mode" to "koz_maca"), 4)["mode"],
+    )
+    // Pişti: 4 kişi eşli, 2 kişi tekli.
+    assertEquals(
+      "teams",
+      GameDefinitions.configForPlayerCount(GameType.PISTI, mapOf("mode" to "single"), 4)["mode"],
+    )
+    assertEquals(
+      "single",
+      GameDefinitions.configForPlayerCount(GameType.PISTI, mapOf("mode" to "teams"), 2)["mode"],
+    )
+    // Okey: 4'ten az kişide eşli tekliye döner, 4 kişide seçim korunur.
+    assertEquals(
+      "single",
+      GameDefinitions.configForPlayerCount(GameType.OKEY_101, mapOf("mode" to "teams"), 3)["mode"],
+    )
+    assertEquals(
+      "teams",
+      GameDefinitions.configForPlayerCount(GameType.OKEY_101, mapOf("mode" to "teams"), 4)["mode"],
+    )
+    // Uyumlanan config oyuncu sayısıyla geçerli olmalı.
+    listOf(GameType.BATAK, GameType.PISTI, GameType.OKEY_101, GameType.OKEY_CLASSIC).forEach { type ->
+      GameDefinitions.setupValidPlayerCounts(type, emptyMap()).forEach { count ->
+        val aligned =
+          GameDefinitions.configForPlayerCount(type, mapOf("mode" to "teams"), count)
+        assertTrue(
+          "$type $count",
+          GameDefinitions.playerCountValid(type, aligned, count),
+        )
+      }
+    }
+  }
+
+  @Test
   fun winners_101LastOneLoses() {
     val totals = mapOf(1L to 100, 2L to 250, 3L to 80, 4L to 120)
     val winners =
